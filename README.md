@@ -28,3 +28,7 @@ Protótipo web de tradutor **Português (BR) ↔ Armênio** (oriental e ocidenta
 2. TTS do Google Cloud (`hy-AM`) ou OpenAI TTS usando o campo `texto_tts`.
 3. Validação do JSON com schema e testes com um conjunto de frases revisadas por nativo.
 4. Histórico/favoritos e PWA instalável.
+
+## Apoie o projeto
+
+Este projeto é mantido por um criador armênio-brasileiro, com foco também no armênio ocidental, língua da diáspora considerada ameaçada. Se ele for útil para você, considere apoiar pelo [GitHub Sponsors](https://github.com/sponsors/SarkisD2077).
