@@ -1,0 +1,13 @@
+[
+  {
+    "id": "oc-0001",
+    "pt": "Bom dia! Eu te amo muito.",
+    "hy": "Բարի լոյս։ Քեզ շատ կը սիրեմ։",
+    "transliteracao": "Pari luys. Kez shad gu sirem.",
+    "guia_pronuncia_br": "Pa-RI luis. Kez chad gâ si-REM.",
+    "registro": "informal",
+    "status": "pendente",
+    "revisado_por": null,
+    "notas": ["Exemplo do prompt do app.", "Transliteração de կը em dúvida: gu, gë ou ge."]
+  }
+]
