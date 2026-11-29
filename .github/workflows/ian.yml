@@ -1,0 +1,32 @@
+# IAN, o agente de IA do projeto. Acionado por quem tem permissão de escrita
+# no repositório, escrevendo /ian numa issue ou num comentário.
+# Precisa de um destes secrets: CLAUDE_CODE_OAUTH_TOKEN (assinatura do Claude)
+# ou ANTHROPIC_API_KEY (API da Anthropic). Regras do IAN: docs/ian.md e CLAUDE.md.
+name: IAN
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  ian:
+    if: >-
+      (github.event_name == 'issues' && contains(github.event.issue.body, '/ian')) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/ian'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          trigger_phrase: "/ian"
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
