@@ -1,0 +1,24 @@
+name: Problema no app
+description: Algo não funciona (botão, áudio, erro na tela).
+title: "[Problema] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: oque
+    attributes:
+      label: O que aconteceu?
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: O que você fez antes do problema?
+      placeholder: "1. Abri o app\n2. Escolhi ocidental\n3. Toquei em Traduzir"
+  - type: input
+    id: aparelho
+    attributes:
+      label: Aparelho e navegador
+      placeholder: iPhone 13, Safari
+  - type: markdown
+    attributes:
+      value: "**Nunca cole sua chave da API aqui.**"

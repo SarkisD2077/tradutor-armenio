@@ -1,0 +1,49 @@
+name: Correção de tradução
+description: O app traduziu algo errado ou de um jeito pouco natural.
+title: "[Correção] "
+labels: ["tradução"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar! Você não precisa saber programar. Escreva do seu jeito, em português, armênio ou os dois.
+  - type: dropdown
+    id: variante
+    attributes:
+      label: Variante
+      options:
+        - Ocidental (diáspora)
+        - Oriental (Armênia)
+        - Não sei
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: Frase que você digitou
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: O que o app respondeu
+      description: Cole a tradução, a transliteração ou o guia de pronúncia que estava errado.
+    validations:
+      required: true
+  - type: textarea
+    id: correto
+    attributes:
+      label: Como seria o correto
+      description: 'Se puder, explique por quê (ex.: "assim se fala no ocidental", "minha avó dizia assim").'
+    validations:
+      required: true
+  - type: dropdown
+    id: confianca
+    attributes:
+      label: Qual sua relação com o armênio?
+      options:
+        - Falante nativo
+        - Falo bem, aprendi em casa ou na escola
+        - Estou aprendendo
+    validations:
+      required: true

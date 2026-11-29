@@ -1,0 +1,44 @@
+name: Revisar ou sugerir frase
+description: Sugira uma frase útil ou revise uma frase das listas de referência.
+title: "[Frase] "
+labels: ["revisão nativa"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        As frases de referência ficam em `dados/frases/`. Você pode sugerir uma frase nova ou confirmar (ou corrigir) uma que está como **pendente**.
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: O que você quer fazer?
+      options:
+        - Sugerir uma frase nova
+        - Revisar uma frase pendente
+    validations:
+      required: true
+  - type: dropdown
+    id: variante
+    attributes:
+      label: Variante
+      options:
+        - Ocidental (diáspora)
+        - Oriental (Armênia)
+    validations:
+      required: true
+  - type: input
+    id: id
+    attributes:
+      label: Id da frase (se estiver revisando)
+      placeholder: oc-0001
+  - type: textarea
+    id: frase
+    attributes:
+      label: Frase em português e em armênio
+      description: Se souber, inclua a transliteração e como se pronuncia.
+    validations:
+      required: true
+  - type: input
+    id: nome
+    attributes:
+      label: Como você quer aparecer como revisor(a)?
+      description: Opcional. O nome vai no campo "revisado_por" da frase.

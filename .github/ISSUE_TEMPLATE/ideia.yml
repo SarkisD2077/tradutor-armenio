@@ -1,0 +1,15 @@
+name: Ideia
+description: Uma sugestão para o app ou para o projeto.
+title: "[Ideia] "
+labels: ["ideia"]
+body:
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Qual é a ideia?
+    validations:
+      required: true
+  - type: textarea
+    id: porque
+    attributes:
+      label: Para quem ela ajuda e por quê?
