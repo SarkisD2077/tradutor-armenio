@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8c1c13">
+<title>Tradutor Armênio</title>
+<style>
+  :root{
+    --bg:#fbf6ef; --card:#fff; --ink:#2a1a14; --muted:#7a6a60; --line:#eadfd2;
+    --brand:#8c1c13; --brand2:#e07a1f; --ok:#2f6f4f; --err:#b3261e;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#1b1412; --card:#261c19; --ink:#f4e9df; --muted:#b5a49a; --line:#3a2c27; --brand:#e0553f; --brand2:#f0a04b;}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .wrap{max-width:640px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;justify-content:space-between;margin:4px 0 14px}
+  h1{font-size:20px;margin:0;letter-spacing:-.2px}
+  h1 span{color:var(--brand)}
+  .icon-btn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 10px;font-size:15px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .dir{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .lang{flex:1;text-align:center;font-weight:600;padding:8px;border-radius:10px;background:var(--bg)}
+  .swap{border:none;background:var(--brand);color:#fff;border-radius:50%;width:40px;height:40px;font-size:18px}
+  textarea{width:100%;min-height:96px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;background:var(--bg);color:var(--ink)}
+  .opts{display:flex;gap:8px;margin:10px 0}
+  select,input[type=text],input[type=password]{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+  .go{width:100%;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;font-weight:700;font-size:16px}
+  .go:disabled{opacity:.6}
+  .label{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:4px}
+  .big{font-size:26px;line-height:1.3;font-weight:600;word-break:break-word}
+  .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line);color:var(--muted);margin-right:4px}
+  .small-btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 12px;font-size:14px}
+  ul{margin:6px 0 0;padding-left:18px}
+  .err{color:var(--err);font-size:14px;margin-top:8px}
+  .hint{color:var(--muted);font-size:13px}
+  dialog{border:none;border-radius:16px;padding:18px;max-width:92vw;width:420px;background:var(--card);color:var(--ink)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Tradutor <span>Armênio</span></h1>
+    <button class="icon-btn" id="openCfg" aria-label="Configurações">⚙️</button>
+  </header>
+
+  <div class="card">
+    <div class="dir">
+      <div class="lang" id="fromLang">Português</div>
+      <button class="swap" id="swap" aria-label="Inverter direção">⇄</button>
+      <div class="lang" id="toLang">Armênio</div>
+    </div>
+    <textarea id="texto" placeholder="Digite a frase..."></textarea>
+    <div class="opts">
+      <select id="variante" aria-label="Variante">
+        <option value="oriental">Oriental (Armênia)</option>
+        <option value="ocidental">Ocidental (diáspora)</option>
+      </select>
+      <select id="tom" aria-label="Tom">
+        <option value="">Tom: automático</option>
+        <option value="informal">Informal</option>
+        <option value="formal">Formal</option>
+      </select>
+    </div>
+    <button class="go" id="go">Traduzir</button>
+    <div class="err hidden" id="err"></div>
+  </div>
+
+  <div id="result" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div>
+          <span class="pill" id="pVar"></span><span class="pill" id="pReg"></span>
+        </div>
+        <button class="small-btn" id="speak">🔊 Ouvir</button>
+      </div>
+      <div class="label" style="margin-top:10px">Tradução</div>
+      <div class="big" id="traducao"></div>
+      <div class="hint hidden" id="ttsHint"></div>
+    </div>
+    <div class="card" id="cPron">
+      <div class="label">Como falar (guia BR)</div>
+      <div class="big" style="font-size:22px" id="guia"></div>
+      <div class="label" style="margin-top:10px">Transliteração</div>
+      <div id="translit"></div>
+    </div>
+    <div class="card" id="cAlt">
+      <div class="label">Alternativa</div>
+      <div style="font-size:20px;font-weight:600" id="altTxt"></div>
+      <div class="hint" id="altTr"></div>
+      <div style="margin-top:6px" id="altQuando"></div>
+    </div>
+    <div class="card" id="cNotas">
+      <div class="label">Notas</div>
+      <ul id="notas"></ul>
+    </div>
+  </div>
+
+  <p class="hint hidden" id="modeHint">Modo teste: nesta página o motor é o Claude, sem chave. Fora do Claude, o app usa o Gemini.</p>
+  <p class="hint">Protótipo. Traduções de IA podem conter erros: peça revisão de um falante nativo antes de usar em contextos importantes.</p>
+</div>
+
+<dialog id="cfg">
+  <h3 style="margin:0 0 4px">Configurações</h3>
+  <p class="hint" style="margin:0">A chave fica salva só neste aparelho (localStorage) e é enviada apenas ao Google.</p>
+  <label for="apiKey">Chave da API do Gemini</label>
+  <input type="password" id="apiKey" autocomplete="off" placeholder="AIza...">
+  <label for="model">Modelo</label>
+  <input type="text" id="model" placeholder="gemini-2.5-flash">
+  <div class="row" style="margin-top:14px">
+    <button class="small-btn" id="cfgClear">Apagar chave</button>
+    <button class="small-btn" id="cfgSave" style="background:var(--brand);color:#fff;border-color:var(--brand)">Salvar</button>
+  </div>
+</dialog>
+
+<script>
+const SYSTEM_PROMPT = __SYSTEM_PROMPT__;
+const DEFAULT_MODEL = "gemini-2.5-flash";
+const $ = id => document.getElementById(id);
+let direcao = "pt-to-hy";
+let lastTts = "";
+
+const store = {
+  get(k){ try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+
+function renderDir(){
+  const pt = direcao === "pt-to-hy";
+  $("fromLang").textContent = pt ? "Português" : "Armênio";
+  $("toLang").textContent = pt ? "Armênio" : "Português";
+  $("texto").placeholder = pt ? "Digite a frase em português..." : "Digite a frase em armênio...";
+}
+$("swap").onclick = () => { direcao = direcao === "pt-to-hy" ? "hy-to-pt" : "pt-to-hy"; renderDir(); };
+renderDir();
+
+$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("model").value = store.get("gm") || DEFAULT_MODEL; $("cfg").showModal(); };
+$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gm", $("model").value.trim() || DEFAULT_MODEL); $("cfg").close(); };
+$("cfgClear").onclick = () => { store.del("gk"); $("apiKey").value = ""; };
+
+function extractJson(text){
+  const t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(t); } catch(e){}
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw new Error("Resposta fora do formato JSON.");
+}
+
+// Modo de teste: quando a página roda dentro do Claude (sem acesso à rede externa),
+// usa o Claude como motor, sem chave. Fora dele, usa o Gemini com a chave do usuário.
+async function getSample(){
+  try { return (window.claude && window.claude.use) ? await window.claude.use("sample") : null; }
+  catch(e){ return null; }
+}
+
+async function callGemini(payload){
+  const sample = await getSample();
+  if (sample) {
+    const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
+    return extractJson(out.text);
+  }
+  const key = store.get("gk");
+  if (!key) { $("openCfg").click(); throw new Error("Cole sua chave do Gemini nas configurações."); }
+  const model = store.get("gm") || DEFAULT_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || ("Erro " + res.status));
+  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+  return extractJson(text);
+}
+
+function show(el, on){ el.classList.toggle("hidden", !on); }
+function fill(r){
+  const toHy = r.idioma_destino === "hy";
+  $("pVar").textContent = r.variante_aplicada || "";
+  $("pReg").textContent = r.registro || "";
+  $("traducao").textContent = r.traducao || "";
+  lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
+  show($("speak"), toHy);
+  show($("cPron"), toHy && !!(r.guia_pronuncia_br || r.transliteracao_padrao));
+  $("guia").textContent = r.guia_pronuncia_br || "";
+  $("translit").textContent = r.transliteracao_padrao || "";
+  const alt = r.alternativa || {};
+  show($("cAlt"), !!alt.texto);
+  $("altTxt").textContent = alt.texto || "";
+  $("altTr").textContent = alt.transliteracao || "";
+  $("altQuando").textContent = alt.quando_usar || "";
+  const notas = Array.isArray(r.notas_contextuais) ? r.notas_contextuais : [];
+  show($("cNotas"), notas.length > 0);
+  $("notas").replaceChildren(...notas.map(n => { const li = document.createElement("li"); li.textContent = n; return li; }));
+  show($("ttsHint"), false);
+  show($("result"), true);
+}
+
+$("go").onclick = async () => {
+  const texto = $("texto").value.trim();
+  if (!texto) return;
+  const payload = { texto, direcao, variante: $("variante").value };
+  if ($("tom").value) payload.tom = $("tom").value;
+  show($("err"), false);
+  $("go").disabled = true; $("go").textContent = "Traduzindo...";
+  try { fill(await callGemini(payload)); }
+  catch(e){ $("err").textContent = e.message || String(e); show($("err"), true); }
+  finally { $("go").disabled = false; $("go").textContent = "Traduzir"; }
+};
+
+$("speak").onclick = () => {
+  const hint = $("ttsHint");
+  if (!("speechSynthesis" in window)) { hint.textContent = "Este navegador não tem síntese de voz."; show(hint, true); return; }
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(x => x.lang && x.lang.toLowerCase().startsWith("hy"));
+  if (!v) { hint.textContent = "Este aparelho não tem voz em armênio instalada. Na versão com servidor usaremos o TTS do Google Cloud."; show(hint, true); return; }
+  const u = new SpeechSynthesisUtterance(lastTts);
+  u.voice = v; u.lang = v.lang; u.rate = 0.9;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+getSample().then(s => { if (s) { show($("modeHint"), true); $("openCfg").classList.add("hidden"); } });
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Segredos (nunca versionar chaves de API)
+.env
+.env.*
+*.key
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Node / Vercel
+node_modules/
+.vercel/
+.next/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Logs e temporários
+*.log
+*.zip
