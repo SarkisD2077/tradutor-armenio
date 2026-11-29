@@ -1,0 +1,25 @@
+name: Verificar
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: index.html está igual ao gerado pelo build.py
+        run: |
+          python3 build.py
+          git diff --exit-code index.html || { echo "::error::Rode 'python3 build.py' e faça commit do index.html."; exit 1; }
+      - name: Testes
+        run: python3 -m unittest -v
+      - name: Formato das frases
+        run: python3 validar_dados.py

@@ -35,7 +35,7 @@
       "registro": "informal | formal",
       "traducao": "Texto traduzido com pontuação correta",
       "transliteracao_padrao": "Transliteração latina (quando destino for armênio)",
-      "guia_pronuncia_br": "Guia fonético adaptado para brasileiros (ex: Shat lav ê ais-têkh li-nél)",
+      "guia_pronuncia_br": "Guia fonético adaptado para brasileiros (ex: Shat lav ê ais-TÊKH li-NEL)",
       "texto_tts": "Texto limpo em armênio pronto para API de áudio",
       "alternativa": {
         "texto": "Variação alternativa (ex: versão mais formal/informal ou plural)",
@@ -62,7 +62,7 @@
           "registro": "informal",
           "traducao": "Լյուսին, ինչպե՞ս ես։",
           "transliteracao_padrao": "Lyusin, inchpes es?",
-          "guia_pronuncia_br": "Liu-sín, in-tchpês ês?",
+          "guia_pronuncia_br": "Liu-SIN, in-TCHPÊS ês?",
           "texto_tts": "Լյուսին, ինչպես ես։",
           "alternativa": {
             "texto": "Լյուսին, ինչպե՞ս եք։",
