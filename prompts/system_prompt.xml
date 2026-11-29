@@ -76,5 +76,32 @@
         }
       </output>
     </example>
+    <example>
+      <input>
+        {"texto": "Bom dia! Eu te amo muito.", "direcao": "pt-to-hy", "variante": "ocidental", "tom": "informal"}
+      </input>
+      <output>
+        {
+          "idioma_origem": "pt-BR",
+          "idioma_destino": "hy",
+          "variante_aplicada": "ocidental",
+          "registro": "informal",
+          "traducao": "Բարի լոյս։ Քեզ շատ կը սիրեմ։",
+          "transliteracao_padrao": "Pari luys. Kez shad gu sirem.",
+          "guia_pronuncia_br": "Pa-RI luis. Kez chad gâ si-REM.",
+          "texto_tts": "Բարի լոյս։ Քեզ շատ կը սիրեմ։",
+          "alternativa": {
+            "texto": "Բարի լոյս։ Ձեզ շատ կը սիրեմ։",
+            "transliteracao": "Pari luys. Tsez shad gu sirem.",
+            "quando_usar": "Use quando falar com mais de uma pessoa (vocês) ou, com respeito, com alguém mais velho."
+          },
+          "notas_contextuais": [
+            "No armênio ocidental, várias consoantes soam ao contrário do oriental: բ vira 'p' (Pari), տ vira 'd' (shad), կ vira 'g' (gu) e ձ vira 'ts' (Tsez). Na Armênia, a mesma saudação soa 'Bari luys'.",
+            "O ocidental usa a ortografia clássica: escreve-se լոյս, e não լույս como na Armênia.",
+            "Կը սիրեմ é o presente do ocidental ('eu amo'); o oriental diria սիրում եմ. O կը soa como um 'gâ' curto e neutro, sem acento."
+          ]
+        }
+      </output>
+    </example>
   </examples>
 </system_prompt>
