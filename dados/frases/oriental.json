@@ -8,6 +8,22 @@
     "registro": "informal",
     "status": "pendente",
     "revisado_por": null,
-    "notas": ["Exemplo do prompt do app."]
+    "notas": [
+      "Exemplo do prompt do app."
+    ]
+  },
+  {
+    "id": "or-0002",
+    "pt": "Obrigado, estava muito gostoso!",
+    "hy": "Շնորհակալություն, շատ համեղ էր։",
+    "transliteracao": "Shnorhakalutyun, shat hamegh er.",
+    "guia_pronuncia_br": "Chnor-rra-ka-lu-TIUN, chat rra-MÉGR ér.",
+    "registro": "informal",
+    "status": "pendente",
+    "revisado_por": null,
+    "notas": [
+      "Exemplo do prompt do app (direção hy-to-pt).",
+      "Guia de pronúncia de հ e ղ em dúvida."
+    ]
   }
 ]

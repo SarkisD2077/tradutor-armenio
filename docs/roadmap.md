@@ -8,9 +8,12 @@ O projeto avança em fases. Cada fase depende de ajuda da comunidade, de apoio f
 - [x] Exemplo de armênio ocidental no prompt.
 - [x] Formato de frases de referência e formulários para contribuir sem programar.
 - [x] IAN, o agente de IA que atende quem contribui.
+- [x] Prioridades entre as regras do prompt, exemplos variados (inclusive armênio → português) e aviso "⚠️ Confira com um nativo" quando a IA tem dúvida.
 - [ ] **50 frases revisadas por nativos em cada variante.** (precisa de você!)
 - [ ] Tabelas de transliteração oriental e ocidental revisadas.
+- [ ] Rubrica de qualidade das traduções (fidelidade à variante, correção, naturalidade, pronúncia, incerteza honesta).
 - [ ] Usar as frases revisadas para medir e melhorar a qualidade do tradutor.
+- [ ] Botão "esta tradução está errada?" no app, levando ao formulário de correção.
 
 ## Fase 2: app de verdade
 

@@ -8,6 +8,23 @@
     "registro": "informal",
     "status": "pendente",
     "revisado_por": null,
-    "notas": ["Exemplo do prompt do app.", "Transliteração de կը em dúvida: gu, gë ou ge."]
+    "notas": [
+      "Exemplo do prompt do app.",
+      "Transliteração de կը em dúvida: gu, gë ou ge."
+    ]
+  },
+  {
+    "id": "oc-0002",
+    "pt": "Bora tomar um cafezinho?",
+    "hy": "Սուրճ մը խմե՞նք։",
+    "transliteracao": "Surj mu khmenk?",
+    "guia_pronuncia_br": "Surdj mâ rrâ-MÊNK?",
+    "registro": "informal",
+    "status": "pendente",
+    "revisado_por": null,
+    "notas": [
+      "Exemplo do prompt do app (caso difícil, com pontos_incertos).",
+      "Confirmar se é o jeito mais natural de chamar para um café na diáspora."
+    ]
   }
 ]

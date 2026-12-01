@@ -18,6 +18,7 @@ Este projeto quer ajudar nas duas coisas:
 - Traduz nos dois sentidos, escolhendo **oriental (Armênia)** ou **ocidental (diáspora)** e o tom (informal ou formal).
 - **Como falar:** guia de pronúncia para brasileiros, com a sílaba tônica em MAIÚSCULAS (ex.: *Pa-RI luis*).
 - **Transliteração** latina, uma **alternativa** (mais formal, plural etc.) e **notas culturais**.
+- **⚠️ Confira com um nativo:** quando a IA tem dúvida sobre um trecho, ela avisa onde e por quê.
 - Botão de áudio quando o aparelho tem voz em armênio.
 
 Exemplo, em ocidental:
