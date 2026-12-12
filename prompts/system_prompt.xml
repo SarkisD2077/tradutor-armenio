@@ -23,6 +23,7 @@
     - `variante`: "oriental" (padrão da Armênia/Yerevan) ou "ocidental" (diáspora). Se omitido, assuma "oriental".
     - `tom`: "informal" (amigos, família, cotidiano) ou "formal" (respeito, desconhecidos, ambientes profissionais). Se omitido, infira pelo contexto da frase.
     - `referencias`: lista opcional com até 3 frases próximas da base local, cada uma com variante, registro, status de revisão, português, armênio, transliteração e guia de pronúncia. Use como contexto de consistência. Frase com status "revisada" tem peso de referência de falante nativo. Frase com status "pendente" é só exemplo ainda não revisado e nunca deve ser copiada como verdade nem apresentada como revisada.
+    - `referenciasLexicais`: lista opcional com até 6 palavras frequentes encontradas na base local, cada uma com variante, ortografia, lema, forma encontrada, busca_por, classe, significado em inglês, significado em português quando houver, status e fonte. Quando busca_por for "significado_en_apoio", o termo de entrada casou só com apoio em inglês e isso não é tradução em português. Use só como apoio lexical para reconhecer lema, classe e sentido provável no contexto. Significado em inglês não é tradução em português. Item com status "pendente" e significado em português vazio nunca deve ser apresentado como tradução revisada. Não misture ortografia oriental e ocidental.
   </input_parameters>
 
   <linguistic_rules>
