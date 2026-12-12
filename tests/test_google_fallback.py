@@ -18,7 +18,7 @@ class TestGoogleFallback(unittest.TestCase):
             self.assertIn("Chave do Google Cloud Translation (opcional)", texto)
             self.assertIn('store.get("gtk")', texto)
             self.assertIn('store.set("gtk", $("googleApiKey").value.trim())', texto)
-            self.assertIn("Apagar as duas chaves", texto)
+            self.assertIn("Apagar chaves e cache", texto)
             self.assertIn('store.del("gk"); store.del("gtk")', texto)
 
     def test_api_oficial_sem_rota_nao_oficial(self):
@@ -49,7 +49,7 @@ class TestGoogleFallback(unittest.TestCase):
                 "if (hasGoogleKey && (e.noGeminiKey || e.googleFallback))",
                 texto,
             )
-            self.assertIn("return await translateWithGoogle(payload);", texto)
+            self.assertIn("const result = await translateWithGoogle(payload);", texto)
 
     def test_falha_dos_dois_com_erro_amigavel(self):
         for texto in (self.template, self.index):
@@ -76,7 +76,7 @@ class TestGoogleFallback(unittest.TestCase):
 
     def test_caminho_gemini_preserva_diferenciais(self):
         for texto in (self.template, self.index):
-            self.assertIn("return await translateWithGemini(payload);", texto)
+            self.assertIn("const result = await translateWithGemini(enriched);", texto)
             self.assertIn('$("guia").textContent = r.guia_pronuncia_br || "";', texto)
             self.assertIn(
                 '$("translit").textContent = r.transliteracao_padrao || "";', texto

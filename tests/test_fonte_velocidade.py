@@ -13,17 +13,14 @@ class TestFonteVelocidade(unittest.TestCase):
         cls.readme = (RAIZ / "README.md").read_text(encoding="utf-8")
         cls.design = (RAIZ / "docs" / "design.md").read_text(encoding="utf-8")
 
-    def test_fonte_armenia_google_fonts_sem_arquivo_local(self):
+    def test_fonte_armenia_local_no_projeto(self):
         for texto in (self.template, self.index):
-            self.assertIn('<link rel="preconnect" href="https://fonts.googleapis.com">', texto)
-            self.assertIn(
-                '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-                texto,
-            )
-            self.assertIn(
-                "family=Noto+Sans+Armenian:wght@400;500;600;700&display=swap",
-                texto,
-            )
+            self.assertNotIn("fonts.googleapis.com", texto)
+            self.assertNotIn("fonts.gstatic.com", texto)
+            self.assertIn("@font-face{", texto)
+            self.assertIn('src:url("assets/fonts/NotoSansArmenian.ttf")', texto)
+            self.assertIn("font-weight:100 900;", texto)
+            self.assertIn("font-display:swap;", texto)
             self.assertIn(
                 '--font-sans:"Noto Sans Armenian",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;',
                 texto,
@@ -34,13 +31,14 @@ class TestFonteVelocidade(unittest.TestCase):
             )
             self.assertIn("font:16px/1.5 var(--font-sans)", texto)
             self.assertIn(".armenian-text{font-family:var(--font-armenian)", texto)
-            self.assertNotIn("@font-face", texto)
-        fontes_locais = [
-            caminho
-            for caminho in RAIZ.rglob("*")
-            if caminho.suffix.lower() in {".ttf", ".otf", ".woff", ".woff2"}
-        ]
-        self.assertEqual(fontes_locais, [])
+        fonte = RAIZ / "assets" / "fonts" / "NotoSansArmenian.ttf"
+        self.assertTrue(fonte.exists())
+        self.assertGreater(fonte.stat().st_size, 100000)
+        self.assertEqual(fonte.read_bytes()[:4], b"\x00\x01\x00\x00")
+        licenca = (RAIZ / "assets" / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+        self.assertIn("SIL Open Font License", licenca)
+        atribuicao = (RAIZ / "assets" / "fonts" / "ATRIBUICAO.md").read_text(encoding="utf-8")
+        self.assertIn("The Noto Project Authors", atribuicao)
 
     def test_idioma_hy_nos_textos_em_armenio(self):
         for texto in (self.template, self.index):
@@ -120,10 +118,10 @@ class TestFonteVelocidade(unittest.TestCase):
         for texto in (self.readme, self.design):
             self.assertIn("Noto Sans Armenian", texto)
             self.assertIn("licença OFL", texto)
-            self.assertIn("nenhum arquivo de fonte", texto)
+            self.assertIn("assets/fonts/NotoSansArmenian.ttf", texto)
             self.assertIn("`low`", texto)
             self.assertIn("temperatura segue em 0.3", texto)
-        self.assertIn("## Fonte armênia e velocidade", self.readme)
+        self.assertIn("## Fonte armênia local, busca rápida e caminho offline", self.readme)
         self.assertIn("Fonte e velocidade:", self.design)
 
 
