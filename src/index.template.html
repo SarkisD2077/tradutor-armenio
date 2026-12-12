@@ -5,10 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c13">
 <title>Tradutor Armênio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Armenian:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <style>
+  @font-face{
+    font-family:"Noto Sans Armenian";
+    src:url("assets/fonts/NotoSansArmenian.ttf") format("truetype-variations"),url("assets/fonts/NotoSansArmenian.ttf") format("truetype");
+    font-weight:100 900;
+    font-stretch:62.5% 100%;
+    font-style:normal;
+    font-display:swap;
+  }
   :root{
     --bg:#fbf6ef; --card:#fff; --ink:#2a1a14; --muted:#7a6a60; --line:#eadfd2;
     --brand:#8c1c13; --brand2:#e07a1f; --ok:#2f6f4f; --err:#b3261e;
@@ -134,14 +141,17 @@
   <label for="googleApiKey">Chave do Google Cloud Translation (opcional)</label>
   <input type="password" id="googleApiKey" autocomplete="off" placeholder="Chave própria do Google Cloud">
   <p class="hint" style="margin:6px 0 0">Ajuda de reserva do Google Tradutor. Ela entrega só a tradução base quando o Gemini não responde. Variante, pronúncia, transliteração e notas continuam com o Gemini.</p>
+  <p class="hint" style="margin:10px 0 0">Traduções repetidas ficam em cache local neste aparelho, até 100 itens, para responder na hora e funcionar sem rede na repetição.</p>
   <div class="row" style="margin-top:14px">
-    <button class="small-btn" id="cfgClear">Apagar as duas chaves</button>
+    <button class="small-btn" id="cacheClear">Apagar cache local</button>
+    <button class="small-btn" id="cfgClear">Apagar chaves e cache</button>
     <button class="small-btn" id="cfgSave" style="background:var(--brand);color:#fff;border-color:var(--brand)">Salvar</button>
   </div>
 </dialog>
 
 <script>
 const SYSTEM_PROMPT = __SYSTEM_PROMPT__;
+const FRASES_REFERENCIA = __FRASES_REFERENCIA__;
 const DEFAULT_MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-3.1-flash"]);
@@ -154,6 +164,158 @@ const store = {
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
+
+const CACHE_KEY = "tradutor-cache-v1";
+const CACHE_LIMIT = 100;
+
+function normalizeText(value){
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function textTokens(value){
+  const normalized = normalizeText(value);
+  return normalized ? normalized.split(" ") : [];
+}
+function tokenCounts(tokens){
+  const counts = new Map();
+  for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
+  return counts;
+}
+const REFERENCE_INDEX = (() => {
+  const docs = (Array.isArray(FRASES_REFERENCIA) ? FRASES_REFERENCIA : []).map(frase => ({
+    ...frase,
+    normPt: normalizeText(frase.pt),
+    normHy: normalizeText(frase.hy),
+    tokensPt: textTokens(frase.pt),
+    tokensHy: textTokens(frase.hy)
+  }));
+  const documentFrequency = { pt: new Map(), hy: new Map() };
+  for (const doc of docs) {
+    for (const field of ["pt", "hy"]) {
+      const tokens = field === "pt" ? doc.tokensPt : doc.tokensHy;
+      for (const token of new Set(tokens)) {
+        documentFrequency[field].set(token, (documentFrequency[field].get(token) || 0) + 1);
+      }
+    }
+  }
+  const averageLength = {
+    pt: docs.length ? docs.reduce((sum, doc) => sum + doc.tokensPt.length, 0) / docs.length : 1,
+    hy: docs.length ? docs.reduce((sum, doc) => sum + doc.tokensHy.length, 0) / docs.length : 1
+  };
+  return { docs, documentFrequency, averageLength };
+})();
+
+function similarity(aTokens, bTokens){
+  const a = new Set(aTokens), b = new Set(bTokens);
+  if (!a.size || !b.size) return 0;
+  let intersection = 0;
+  for (const token of a) if (b.has(token)) intersection++;
+  return intersection / new Set([...a, ...b]).size;
+}
+function searchReferences(payload, limit = 3){
+  const toHy = payload.direcao !== "hy-to-pt";
+  const field = toHy ? "pt" : "hy";
+  const query = normalizeText(payload.texto);
+  const queryTokens = textTokens(payload.texto);
+  const docs = REFERENCE_INDEX.docs.filter(doc => doc.variante === payload.variante);
+  const total = Math.max(docs.length, 1);
+  const scored = docs.map(doc => {
+    const docTokens = toHy ? doc.tokensPt : doc.tokensHy;
+    const docNorm = toHy ? doc.normPt : doc.normHy;
+    const counts = tokenCounts(docTokens);
+    let score = 0;
+    for (const token of new Set(queryTokens)) {
+      const frequency = counts.get(token) || 0;
+      if (!frequency) continue;
+      const df = REFERENCE_INDEX.documentFrequency[field].get(token) || 0;
+      const idf = Math.log(1 + ((total - df + 0.5) / (df + 0.5)));
+      const lengthNorm = 1 - 0.75 + 0.75 * (docTokens.length / Math.max(REFERENCE_INDEX.averageLength[field], 1));
+      score += idf * ((frequency * 2.2) / (frequency + 1.2 * lengthNorm));
+    }
+    const sim = similarity(queryTokens, docTokens);
+    if (query && query === docNorm) score += 100;
+    else if (query && (docNorm.includes(query) || query.includes(docNorm))) score += 8;
+    score += sim * 4;
+    if (payload.tom && doc.registro === payload.tom) score += 0.35;
+    if (payload.tom && doc.registro && doc.registro !== payload.tom) score -= 0.15;
+    return { doc, score, similarity: sim, exact: !!query && query === docNorm };
+  }).filter(item => item.score > 0.15);
+  scored.sort((a, b) => b.score - a.score || b.similarity - a.similarity);
+  return scored.slice(0, limit);
+}
+function referenceContext(payload){
+  return searchReferences(payload, 3).map(({ doc }) => ({
+    id: doc.id,
+    variante: doc.variante,
+    registro: doc.registro,
+    status: doc.status,
+    pt: doc.pt,
+    hy: doc.hy,
+    transliteracao: doc.transliteracao || "",
+    guia_pronuncia_br: doc.guia_pronuncia_br || ""
+  }));
+}
+function directReferenceResult(payload){
+  const best = searchReferences(payload, 1)[0];
+  if (!best || best.doc.status !== "revisada") return null;
+  const queryTokens = textTokens(payload.texto);
+  const docTokens = payload.direcao === "hy-to-pt" ? best.doc.tokensHy : best.doc.tokensPt;
+  const nearExact = best.similarity >= 0.9 && Math.abs(queryTokens.length - docTokens.length) <= 1;
+  if (!best.exact && !nearExact) return null;
+  const toHy = payload.direcao !== "hy-to-pt";
+  return {
+    fonte: "frase-revisada",
+    idioma_destino: toHy ? "hy" : "pt",
+    variante_aplicada: payload.variante === "ocidental" ? "Ocidental" : "Oriental",
+    registro: best.doc.registro || "",
+    traducao: toHy ? best.doc.hy : best.doc.pt,
+    texto_tts: toHy ? best.doc.hy : "",
+    guia_pronuncia_br: toHy ? (best.doc.guia_pronuncia_br || "") : "",
+    transliteracao_padrao: toHy ? (best.doc.transliteracao || "") : "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: []
+  };
+}
+function cacheKeyFor(payload){
+  return [payload.direcao, payload.variante, payload.tom || "automatico", normalizeText(payload.texto)].join("|");
+}
+function readCache(){
+  try {
+    const parsed = JSON.parse(store.get(CACHE_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter(item => item && item.key && item.result) : [];
+  } catch(e) { return []; }
+}
+function writeCache(items){
+  store.set(CACHE_KEY, JSON.stringify(items.slice(0, CACHE_LIMIT)));
+}
+function getCachedResult(payload){
+  const key = cacheKeyFor(payload);
+  const items = readCache();
+  const index = items.findIndex(item => item.key === key);
+  if (index < 0) return null;
+  const [item] = items.splice(index, 1);
+  items.unshift(item);
+  writeCache(items);
+  return { ...item.result, fonte: "cache", fonteOriginal: item.result.fonte || "" };
+}
+function saveCachedResult(payload, result){
+  if (!result || !result.traducao) return;
+  const key = cacheKeyFor(payload);
+  const clean = { ...result };
+  delete clean.fonteOriginal;
+  const items = readCache().filter(item => item.key !== key);
+  items.unshift({ key, savedAt: Date.now(), result: clean });
+  writeCache(items);
+}
+function clearTranslationCache(){
+  store.del(CACHE_KEY);
+}
 
 function renderDir(){
   const pt = direcao === "pt-to-hy";
@@ -188,7 +350,8 @@ function savedModel(){
 
 $("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("googleApiKey").value = store.get("gtk"); $("model").value = savedModel(); $("cfg").showModal(); };
 $("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gtk", $("googleApiKey").value.trim()); store.set("gm", usableModel($("model").value) || DEFAULT_MODEL); $("cfg").close(); };
-$("cfgClear").onclick = () => { store.del("gk"); store.del("gtk"); $("apiKey").value = ""; $("googleApiKey").value = ""; };
+$("cacheClear").onclick = () => { clearTranslationCache(); };
+$("cfgClear").onclick = () => { store.del("gk"); store.del("gtk"); clearTranslationCache(); $("apiKey").value = ""; $("googleApiKey").value = ""; };
 
 function extractJson(text){
   const t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -308,7 +471,7 @@ async function translateWithGemini(payload){
   if (sample) {
     try {
       const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
-      return extractJson(out.text);
+      return { ...extractJson(out.text), fonte: "gemini" };
     } catch(e) {
       throw userError("Não consegui concluir a tradução agora. Tente de novo em instantes.");
     }
@@ -326,7 +489,7 @@ async function translateWithGemini(payload){
     try {
       const result = await requestGemini(key, candidate, payload);
       if (candidate !== model) correctSavedModel(candidate);
-      return result;
+      return { ...result, fonte: "gemini", referenciasUsadas: Array.isArray(payload.referencias) ? payload.referencias.length : 0 };
     } catch(e) {
       if (!isModelNotFound(e)) throw e;
       lastError = e;
@@ -383,17 +546,29 @@ async function translateWithGoogle(payload){
 }
 
 async function translate(payload){
+  const direct = directReferenceResult(payload);
+  if (direct) return direct;
+  const cached = getCachedResult(payload);
+  if (cached) return cached;
+  const enriched = { ...payload, referencias: referenceContext(payload) };
   try {
-    return await translateWithGemini(payload);
+    const result = await translateWithGemini(enriched);
+    saveCachedResult(payload, result);
+    return result;
   } catch(e) {
     const hasGoogleKey = !!store.get("gtk");
     if (hasGoogleKey && (e.noGeminiKey || e.googleFallback)) {
       try {
-        return await translateWithGoogle(payload);
+        const result = await translateWithGoogle(payload);
+        saveCachedResult(payload, result);
+        return result;
       } catch(googleError) {
         if (e.noGeminiKey) throw googleError;
         throw userError("O Gemini e o Google Tradutor não conseguiram traduzir agora. Tente de novo em alguns minutos.");
       }
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw userError("Sem conexão para frase nova. Frases revisadas e traduções repetidas do cache local continuam respondendo sem rede.");
     }
     if (e.noGeminiKey) $("openCfg").click();
     throw e;
@@ -408,11 +583,14 @@ function fill(r){
   $("traducao").textContent = r.traducao || "";
   $("traducao").lang = toHy ? "hy" : "pt-BR";
   $("traducao").classList.toggle("armenian-text", toHy);
-  const isGoogle = r.fonte === "google";
-  $("fonteHint").textContent = isGoogle
-    ? "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
-    : "";
-  show($("fonteHint"), isGoogle);
+  const sourceLabels = {
+    "frase-revisada": "Frase revisada por falante nativo. Resposta imediata, sem chamada de API.",
+    "cache": "Cache local deste aparelho. Resposta imediata, sem chamada de API.",
+    "gemini": r.referenciasUsadas ? "Resultado do Gemini com referências próximas da base local." : "Resultado do Gemini.",
+    "google": "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
+  };
+  $("fonteHint").textContent = sourceLabels[r.fonte] || "";
+  show($("fonteHint"), !!sourceLabels[r.fonte]);
   lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
   show($("speak"), toHy);
   show($("cPron"), toHy && !!(r.guia_pronuncia_br || r.transliteracao_padrao));
@@ -466,6 +644,9 @@ $("speak").onclick = () => {
 };
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 getSample().then(s => { if (s) { show($("modeHint"), true); $("openCfg").classList.add("hidden"); } });
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+}
 </script>
 </body>
 </html>
