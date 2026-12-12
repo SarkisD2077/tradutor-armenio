@@ -74,6 +74,9 @@ Este projeto é mantido por um criador da diáspora armênia no Brasil. O arquiv
 | `build.py` | Junta prompt, template e índice local de frases no `index.html` |
 | `dados/frases/` | Frases de referência por variante |
 | `dados/palavras/` | Palavras frequentes por variante, índice compacto, atribuição e licenças dos dados |
+| `dados/conferencia/` | Fila de conferência de correspondência das 300 palavras mais frequentes de cada variante |
+| `dados/padroes/` | Padrões curtos de construção de frases por intenção e variante |
+| `docs/construcao-frases.md` | Guia de estrutura de frases em oriental e ocidental |
 | `ferramentas/gerar_palavras_frequentes.py` | Geração reproduzível da base de palavras a partir das fontes baixadas como dados |
 | `assets/fonts/` | Fonte armênia local, licença OFL e atribuição |
 | `sw.js`, `manifest.webmanifest` | Preparação offline do app, da fonte e do índice embutido |
@@ -111,3 +114,15 @@ No ocidental, a seleção veio do Nayiri Armenian Lexicon e do Corpus of Western
 As fontes trazem significado em inglês para a maior parte dos itens. Esse significado é apoio interno de contexto e não é tradução em português. Nesta primeira base, `significado_pt` ficou vazio e todo item ficou pendente de revisão humana. Por isso palavra isolada pendente ainda não encerra sem API quando há rede. A consulta busca primeiro no aparelho, nesta ordem: cache local, frase revisada, biblioteca de palavras frequentes, Gemini e só depois ajuda oficial do Google como reserva. Acerto local aparece na tela imediatamente, antes de qualquer chamada externa, com origem e tempo local. Palavra isolada pendente mostra palavra, variante, classe e significado de apoio marcado como pendente, e segue para o Gemini completar em português. Sem rede, o acerto local fica visível e o app avisa que a tradução completa precisa de rede ou revisão. Em frase nova, até 6 palavras encontradas vão como contexto lexical curto ao Gemini, com lema, forma encontrada, classe, significado em inglês, status e fonte. Entrada em português busca primeiro em significado em português revisado quando existir. Enquanto esse campo estiver pendente, termo de apoio em inglês só ajuda a localizar candidato e nunca é apresentado como português. Quando houver significado em português revisado, a palavra isolada responde direto sem API.
 
 Atribuição completa, método, limites e licenças dos dados estão em `dados/palavras/ATRIBUICAO.md`. O código segue MIT e os dados mantêm as licenças próprias.
+
+## Correspondência de palavras e construção de frases
+
+O trabalho central agora é conferir correspondência entre palavra armênia e palavra em português, e depois montar frase com sentido segundo a estrutura da língua, sem traduzir palavra por palavra.
+
+A fila em `dados/conferencia/correspondencia-300.json` e `dados/conferencia/correspondencia-300.csv` traz as 300 palavras mais frequentes de cada variante, com lema, forma frequente, classe, significado em inglês da fonte, candidato em português brasileiro, alternativas, confiança, observação de uso e status pendente. Nada está marcado como revisado. Dúvida e polissemia ficam visíveis para quem revisa.
+
+Na base principal, os primeiros 300 itens de cada variante ganharam candidato em português marcado como pendente. O campo `significado_pt` continua vazio até revisão humana. Por isso candidato pendente ajuda a busca local e o contexto ao Gemini, mas não responde direto sem API. Resposta direta continua só para item revisado com significado em português e nome de quem revisou.
+
+Para importar depois, `ferramentas/importar_conferencia.py` simula por padrão e só grava com `--aplicar`. Item pendente atualiza candidato sem apagar fonte nem significado em inglês. Item revisado só entra com `revisado_por` preenchido.
+
+O guia `docs/construcao-frases.md` separa oriental e ocidental e cobre ordem flexível, foco, sujeito omitido, adjetivo, posse, artigo definido como sufixo, casos, posposições, negação, pergunta, presente, passado, futuro, imperativo, querer, poder, oração relativa e conectores. Padrões curtos por intenção ficam em `dados/padroes/frases.json`, embutidos no app e recuperados localmente como contexto ao Gemini, sempre marcados como pendentes até revisão nativa.

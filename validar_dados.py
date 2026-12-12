@@ -122,6 +122,18 @@ def validar_palavras(pasta: pathlib.Path) -> list[str]:
                 erros.append(f"{onde}: status deve ser pendente ou revisada")
             if item.get("status") == "revisada" and not item.get("significado_pt"):
                 erros.append(f"{onde}: palavra revisada precisa de significado em português")
+            if item.get("status") == "revisada" and not item.get("revisado_por"):
+                erros.append(f"{onde}: palavra revisada precisa de revisado_por")
+            if "candidato_pt" in item and not isinstance(item.get("candidato_pt"), str):
+                erros.append(f"{onde}: candidato_pt deve ser texto")
+            if "alternativas_pt" in item and not isinstance(item.get("alternativas_pt"), list):
+                erros.append(f"{onde}: alternativas_pt deve ser lista")
+            if item.get("confianca_candidato") not in (None, "", "alta", "media", "baixa"):
+                erros.append(f"{onde}: confiança do candidato deve ser alta, media ou baixa")
+            if item.get("status_candidato") not in (None, "", "pendente", "revisada"):
+                erros.append(f"{onde}: status do candidato deve ser pendente ou revisada")
+            if item.get("candidato_pt") and item.get("status") != "revisada" and item.get("status_candidato") != "pendente":
+                erros.append(f"{onde}: candidato sem revisão precisa de status_candidato pendente")
             if item.get("fonte") != FONTES_PALAVRA[variante]:
                 erros.append(f"{onde}: fonte não confere com a variante")
             if item.get("ortografia") != ORTOGRAFIAS_PALAVRA[variante]:
@@ -131,13 +143,102 @@ def validar_palavras(pasta: pathlib.Path) -> list[str]:
     return erros
 
 
+CONFIANCAS = {"alta", "media", "baixa"}
+CAMPOS_FILA = ["id", "variante", "posicao", "lema", "forma_frequente", "classe", "significado_en", "candidato_pt", "alternativas_pt", "confianca", "observacao_uso", "status", "revisado_por", "fonte"]
+
+
+def validar_conferencia(pasta: pathlib.Path) -> list[str]:
+    caminho = pasta / "correspondencia-300.json"
+    if not caminho.exists():
+        return ["correspondencia-300.json: arquivo não encontrado"]
+    dados, erro = _carregar(caminho)
+    if erro:
+        return [erro]
+    itens = dados.get("itens") if isinstance(dados, dict) else None
+    if not isinstance(itens, list):
+        return ["correspondencia-300.json: deve ter lista de itens"]
+    erros, vistos = [], set()
+    contagem = {"oriental": 0, "ocidental": 0}
+    for i, item in enumerate(itens, 1):
+        onde = f"correspondencia-300.json, item {i}"
+        if not isinstance(item, dict):
+            erros.append(f"{onde}: cada item deve ser objeto"); continue
+        for campo in CAMPOS_FILA:
+            if campo not in item:
+                erros.append(f"{onde}: falta o campo '{campo}'")
+        if item.get("id") in vistos:
+            erros.append(f"{onde}: id repetido")
+        vistos.add(item.get("id"))
+        variante = item.get("variante")
+        if variante not in contagem:
+            erros.append(f"{onde}: variante deve ser oriental ou ocidental")
+        else:
+            contagem[variante] += 1
+            if not str(item.get("id", "")).startswith(PREFIXOS[variante]):
+                erros.append(f"{onde}: id não confere com a variante")
+        if not isinstance(item.get("posicao"), int) or not 1 <= item.get("posicao", 0) <= 300:
+            erros.append(f"{onde}: posição deve ficar entre 1 e 300")
+        if not str(item.get("candidato_pt", "")).strip():
+            erros.append(f"{onde}: candidato em português vazio")
+        if not isinstance(item.get("alternativas_pt"), list):
+            erros.append(f"{onde}: alternativas_pt deve ser lista")
+        if item.get("confianca") not in CONFIANCAS:
+            erros.append(f"{onde}: confiança deve ser alta, media ou baixa")
+        if item.get("status") not in STATUS:
+            erros.append(f"{onde}: status deve ser pendente ou revisada")
+        if item.get("status") == "revisada" and not item.get("revisado_por"):
+            erros.append(f"{onde}: item revisado precisa de revisado_por")
+    for variante, total in contagem.items():
+        if total != 300:
+            erros.append(f"correspondencia-300.json: {variante} deve ter 300 itens, tem {total}")
+    return erros
+
+
+def validar_padroes(pasta: pathlib.Path) -> list[str]:
+    caminho = pasta / "frases.json"
+    if not caminho.exists():
+        return ["frases.json de padrões: arquivo não encontrado"]
+    dados, erro = _carregar(caminho)
+    if erro:
+        return [erro]
+    padroes = dados.get("padroes") if isinstance(dados, dict) else None
+    if not isinstance(padroes, list) or not padroes:
+        return ["frases.json de padrões: deve ter lista de padrões"]
+    erros, vistos = [], set()
+    contagem = {"oriental": 0, "ocidental": 0}
+    for i, padrao in enumerate(padroes, 1):
+        onde = f"padrões de frase, item {i}"
+        if not isinstance(padrao, dict):
+            erros.append(f"{onde}: cada padrão deve ser objeto"); continue
+        for campo in ("id", "variante", "intencao", "estrutura", "exemplo_pt", "exemplo_hy", "status"):
+            if not str(padrao.get(campo, "")).strip():
+                erros.append(f"{onde}: campo '{campo}' vazio")
+        if padrao.get("id") in vistos:
+            erros.append(f"{onde}: id repetido")
+        vistos.add(padrao.get("id"))
+        if padrao.get("variante") in contagem:
+            contagem[padrao["variante"]] += 1
+        else:
+            erros.append(f"{onde}: variante deve ser oriental ou ocidental")
+        if padrao.get("status") not in STATUS:
+            erros.append(f"{onde}: status deve ser pendente ou revisada")
+        if padrao.get("status") == "revisada" and not padrao.get("revisado_por"):
+            erros.append(f"{onde}: padrão revisado precisa de revisado_por")
+    if contagem["oriental"] != contagem["ocidental"]:
+        erros.append("padrões de frase: oriental e ocidental devem ter a mesma contagem")
+    return erros
+
+
 if __name__ == "__main__":
     raiz = pathlib.Path(__file__).parent
     erros = validar_pasta(raiz / "dados" / "frases")
     erros += validar_palavras(raiz / "dados" / "palavras")
+    erros += validar_conferencia(raiz / "dados" / "conferencia")
+    erros += validar_padroes(raiz / "dados" / "padroes")
     for e in erros:
         print("ERRO:", e)
     print("Frases OK." if not erros else f"{len(erros)} erro(s).")
     if not erros:
         print("Palavras frequentes OK.")
+        print("Conferência e padrões de frase OK.")
     sys.exit(1 if erros else 0)

@@ -18,7 +18,8 @@ for variante in ("oriental", "ocidental"):
 # O índice lexical fica em arquivo local separado para não travar a abertura.
 # Cada item usa tupla compacta:
 # lema, formas, classe, significado_en, significado_pt, status, fonte,
-# ortografia, posicao, contagem_estimada.
+# ortografia, posicao, contagem_estimada, candidato_pt,
+# alternativas_pt, confianca_candidato.
 indice_palavras = {"versao": 1}
 for variante in ("oriental", "ocidental"):
     caminho = root / "dados" / "palavras" / f"{variante}.json"
@@ -35,6 +36,9 @@ for variante in ("oriental", "ocidental"):
             item["ortografia"],
             item["posicao"],
             item["contagem_estimada"],
+            item.get("candidato_pt", ""),
+            item.get("alternativas_pt", []),
+            item.get("confianca_candidato", ""),
         ]
         for item in dados["itens"]
     ]
@@ -51,11 +55,14 @@ def literal_js(valor):
     return json.dumps(valor, ensure_ascii=False).replace("</", "<\\/")
 
 
+padroes = json.loads((root / "dados" / "padroes" / "frases.json").read_text(encoding="utf-8"))["padroes"]
 html = tpl.replace("__SYSTEM_PROMPT__", literal_js(prompt))
+html = html.replace("__PADROES_FRASE__", literal_js(padroes))
 html = html.replace("__FRASES_REFERENCIA__", literal_js(frases))
 (root / "index.html").write_text(html, encoding="utf-8")
 print("index.html gerado:", (root / "index.html").stat().st_size, "bytes")
 print("frases embutidas:", len(frases))
+print("padrões de frase embutidos:", len(padroes))
 print(
     "índice lexical gerado:",
     caminho_indice.stat().st_size,
