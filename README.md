@@ -81,3 +81,9 @@ Este projeto é mantido por um criador da diáspora armênia no Brasil. O arquiv
 Código aberto sob a licença MIT. Você pode usar, copiar, modificar e distribuir o projeto, mantendo o aviso de direitos autorais e o texto da licença. Veja [LICENSE](LICENSE).
 
 As skills guardadas em `.claude/skills/` vieram de outra coleção e mantêm a licença e a atribuição próprias naquela pasta.
+
+## Fonte armênia e velocidade
+
+A interface usa Noto Sans Armenian pelo Google Fonts, com pesos 400, 500, 600 e 700. A fonte é distribuída sob a licença OFL e nenhum arquivo de fonte fica guardado neste repositório. Os textos em armênio recebem destaque tipográfico e marcação de idioma `hy`.
+
+Nos modelos Gemini 3, a tradução pede nível de raciocínio `low` para responder mais rápido em frases curtas. Se a API recusar esse campo, o app tenta uma vez sem ele antes de usar qualquer reserva. A temperatura segue em 0.3 para manter baixa variação na tradução e no JSON de saída.
