@@ -161,6 +161,7 @@
 <script>
 const SYSTEM_PROMPT = __SYSTEM_PROMPT__;
 const FRASES_REFERENCIA = __FRASES_REFERENCIA__;
+const PADROES_FRASE = __PADROES_FRASE__;
 const DEFAULT_MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-3.1-flash"]);
@@ -269,6 +270,39 @@ function referenceContext(payload){
     guia_pronuncia_br: doc.guia_pronuncia_br || ""
   }));
 }
+function searchSentencePatterns(payload, limit = 3){
+  const variante = payload.variante === "ocidental" ? "ocidental" : "oriental";
+  const query = normalizeText(payload.texto);
+  const queryTokens = new Set(textTokens(payload.texto));
+  const toHy = payload.direcao !== "hy-to-pt";
+  return (Array.isArray(PADROES_FRASE) ? PADROES_FRASE : [])
+    .filter(padrao => padrao.variante === variante)
+    .map(padrao => {
+      const gatilhos = toHy ? (padrao.gatilhos_pt || []) : (padrao.gatilhos_hy || []);
+      let score = 0;
+      for (const gatilho of gatilhos) {
+        const norm = normalizeText(gatilho);
+        if (!norm) continue;
+        if (query.includes(norm)) score += norm.includes(" ") ? 8 : 4;
+        for (const token of textTokens(gatilho)) if (queryTokens.has(token)) score += 1;
+      }
+      if (query.includes(normalizeText(padrao.intencao))) score += 3;
+      return { padrao, score };
+    })
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ padrao }) => ({
+      id: padrao.id,
+      variante: padrao.variante,
+      intencao: padrao.intencao,
+      estrutura: padrao.estrutura,
+      exemplo_pt: padrao.exemplo_pt,
+      exemplo_hy: padrao.exemplo_hy,
+      notas: padrao.notas || [],
+      status: padrao.status || "pendente"
+    }));
+}
 function directReferenceResult(payload){
   const best = searchReferences(payload, 1)[0];
   if (!best || best.doc.status !== "revisada") return null;
@@ -297,7 +331,7 @@ function normalizeLexicalToken(value){
   return normalizeText(String(value || "").replace(/[՚՛'’]/g, ""));
 }
 function buildLexicalIndex(data){
-  const index = { oriental: new Map(), ocidental: new Map(), pt: { oriental: new Map(), ocidental: new Map() }, apoio: { oriental: new Map(), ocidental: new Map() } };
+  const index = { oriental: new Map(), ocidental: new Map(), pt: { oriental: new Map(), ocidental: new Map() }, candidato: { oriental: new Map(), ocidental: new Map() }, apoio: { oriental: new Map(), ocidental: new Map() } };
   for (const variante of ["oriental", "ocidental"]) {
     const rows = Array.isArray(data && data[variante]) ? data[variante] : [];
     rows.forEach((row, rowIndex) => {
@@ -312,7 +346,10 @@ function buildLexicalIndex(data){
         fonte: row[6] || "",
         ortografia: row[7] || "",
         posicao: row[8] || rowIndex + 1,
-        contagem_estimada: row[9] || 0
+        contagem_estimada: row[9] || 0,
+        candidato_pt: row[10] || "",
+        alternativas_pt: Array.isArray(row[11]) ? row[11] : [],
+        confianca_candidato: row[12] || ""
       };
       for (const forma of item.formas) {
         const token = normalizeLexicalToken(forma);
@@ -323,6 +360,10 @@ function buildLexicalIndex(data){
       for (const token of textTokens(item.significado_pt)) {
         if (!index.pt[variante].has(token)) index.pt[variante].set(token, []);
         index.pt[variante].get(token).push(item);
+      }
+      for (const token of textTokens([item.candidato_pt, ...item.alternativas_pt].join(" "))) {
+        if (!index.candidato[variante].has(token)) index.candidato[variante].set(token, []);
+        index.candidato[variante].get(token).push(item);
       }
       for (const token of textTokens(item.significado_en)) {
         if (!index.apoio[variante].has(token)) index.apoio[variante].set(token, []);
@@ -366,8 +407,11 @@ function searchLexical(payload, limit = 6){
       addCandidates(LEXICAL_INDEX[variante].get(token), token, "forma", 3);
     } else {
       const emPortugues = LEXICAL_INDEX.pt[variante].get(token) || [];
+      const candidato = LEXICAL_INDEX.candidato[variante].get(token) || [];
       if (emPortugues.length) {
         addCandidates(emPortugues, token, "significado_pt", 3);
+      } else if (candidato.length) {
+        addCandidates(candidato, token, "significado_pt_candidato", 2);
       } else {
         addCandidates(LEXICAL_INDEX.apoio[variante].get(token), token, "significado_en_apoio", 1);
       }
@@ -387,6 +431,9 @@ function lexicalContextFromHits(hits){
     classe: item.classe,
     significado_en: item.significado_en,
     significado_pt: item.significado_pt,
+    candidato_pt: item.candidato_pt || "",
+    alternativas_pt: item.alternativas_pt || [],
+    confianca_candidato: item.confianca_candidato || "",
     status: item.status,
     fonte: item.fonte,
     posicao_frequencia: item.posicao
@@ -431,6 +478,9 @@ function localPreviewFromHits(payload, hits, tempoLocalMs){
       classe: item.classe,
       significado_en: item.significado_en,
       significado_pt: item.significado_pt,
+      candidato_pt: item.candidato_pt || "",
+      alternativas_pt: item.alternativas_pt || [],
+      confianca_candidato: item.confianca_candidato || "",
       status: item.status
     })),
     aviso: palavraIsolada
@@ -751,7 +801,8 @@ async function translate(payload, onLocalPreview){
   const enriched = {
     ...payload,
     referencias: referenceContext(payload),
-    referenciasLexicais: lexicalContextFromHits(hits)
+    referenciasLexicais: lexicalContextFromHits(hits),
+    padroesFrase: searchSentencePatterns(payload, 3)
   };
   try {
     const result = await translateWithGemini(enriched);
@@ -841,6 +892,7 @@ function showLocalPreview(preview){
     if (item.formaEncontrada && item.formaEncontrada !== item.lema) partes.push("forma encontrada: " + item.formaEncontrada);
     if (item.classe) partes.push(item.classe);
     if (item.significado_pt && item.status === "revisada") partes.push("português revisado: " + item.significado_pt);
+    else if (item.candidato_pt) partes.push("candidato em português, pendente de revisão: " + item.candidato_pt + (item.alternativas_pt && item.alternativas_pt.length ? " (também: " + item.alternativas_pt.join(", ") + ")" : ""));
     else if (item.significado_en) partes.push("apoio em inglês, pendente de revisão em português: " + item.significado_en);
     else partes.push("significado pendente de revisão");
     li.append(palavra, document.createTextNode(partes.length ? " · " + partes.join(" · ") : ""));
