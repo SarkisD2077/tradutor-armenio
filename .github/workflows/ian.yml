@@ -13,9 +13,10 @@ on:
 jobs:
   ian:
     if: >-
-      (github.event_name == 'issues' && contains(github.event.issue.body, '/ian')) ||
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/ian'))
+      (github.event_name == 'issues' && contains(github.event.issue.body, '/ian') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/ian') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       issues: write

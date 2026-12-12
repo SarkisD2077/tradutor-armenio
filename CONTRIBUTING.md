@@ -14,6 +14,8 @@ Você só precisa de uma conta gratuita no GitHub (https://github.com/signup).
    - **Ideia:** uma sugestão para o projeto.
 3. Preencha do seu jeito, em português, armênio ou os dois. Não se preocupe com formato.
 
+Nunca cole chave de API, senha, documento de família ou dado pessoal numa issue pública. Para documentos antigos, aguarde o canal de teste com autorização e revisão de privacidade.
+
 Depois, um mantenedor responde. Às vezes quem responde é o **IAN**, o agente de IA do projeto ([saiba mais](docs/ian.md)). Ele organiza sua sugestão, mas quem aprova é sempre uma pessoa.
 
 ### O que mais ajuda agora
@@ -48,4 +50,6 @@ Seja gentil. Muita gente aqui está reaprendendo a língua da família, e todo m
 
 ## Licença
 
-O projeto é de código visível, mas **todos os direitos são reservados** (veja [LICENSE](LICENSE)). Ao contribuir, você concorda que sua contribuição pode ser usada no projeto.
+O projeto é código aberto sob a licença MIT. Veja [LICENSE](LICENSE). Ao contribuir, você concorda que sua contribuição seja distribuída sob a mesma licença e declara que tem direito de enviar aquele conteúdo.
+
+As skills guardadas em `.claude/skills/` mantêm a licença e a atribuição próprias naquela pasta.
