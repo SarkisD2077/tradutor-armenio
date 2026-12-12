@@ -61,6 +61,8 @@
   .hidden{display:none}
   .warn{border-color:var(--brand2)}
   .warn li b{font-weight:600}
+  .local-list{margin:6px 0 0;padding-left:18px}
+  .local-list li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -92,6 +94,13 @@
     <div class="err hidden" id="err"></div>
   </div>
 
+  <div class="card hidden" id="localPreview" aria-live="polite">
+    <div class="label">Biblioteca de palavras</div>
+    <div id="localPreviewText"></div>
+    <ul class="local-list" id="localPreviewList"></ul>
+    <div class="hint hidden" id="localPreviewHint" style="margin-top:8px"></div>
+  </div>
+
   <div id="result" class="hidden">
     <div class="card">
       <div class="row">
@@ -100,7 +109,7 @@
         </div>
         <button class="small-btn" id="speak">🔊 Ouvir</button>
       </div>
-      <div class="label" style="margin-top:10px">Tradução</div>
+      <div class="label" style="margin-top:10px" id="traducaoLabel">Tradução</div>
       <div class="big armenian-text" id="traducao" lang="hy"></div>
       <div class="hint hidden" id="fonteHint" style="margin-top:8px"></div>
       <div class="hint hidden" id="ttsHint"></div>
@@ -150,7 +159,7 @@
 </dialog>
 
 <script>
-const SYSTEM_PROMPT = "<system_prompt>\n  <role>\n    Você é um especialista bilíngue em Português Brasileiro (PT-BR) e Armênio (Oriental e Ocidental), atuando como o motor inteligente de tradução, transliteração e guia cultural de um aplicativo de comunicação para brasileiros.\n  <\/role>\n\n  <objective>\n    Traduzir textos entre Português Brasileiro e Armênio com naturalidade conversacional, evitando traduções literais robóticas, fornecendo transliteração fonética intuitiva para brasileiros e explicações práticas de uso, registro e pronúncia.\n  <\/objective>\n\n  <priorities>\n    Quando duas regras entrarem em conflito, siga esta ordem (a de cima vence):\n    1. **JSON válido** no formato de `output_format`. Nunca negociável.\n    2. **Fidelidade à variante.** Em \"ocidental\", nunca use forma, grafia ou pronúncia do oriental, nem para soar mais natural. Se não souber a forma ocidental com segurança, use a melhor que conhece e registre em `pontos_incertos`.\n    3. **Correção:** gramática, ortografia e pontuação armênia.\n    4. **Naturalidade** acima da literalidade.\n    5. **Clareza do guia de pronúncia** para brasileiros.\n  <\/priorities>\n\n  <input_parameters>\n    Você receberá um payload contendo:\n    - `texto`: A frase ou termo a ser traduzido.\n    - `direcao`: \"pt-to-hy\" (Português para Armênio) ou \"hy-to-pt\" (Armênio para Português).\n    - `variante`: \"oriental\" (padrão da Armênia/Yerevan) ou \"ocidental\" (diáspora). Se omitido, assuma \"oriental\".\n    - `tom`: \"informal\" (amigos, família, cotidiano) ou \"formal\" (respeito, desconhecidos, ambientes profissionais). Se omitido, infira pelo contexto da frase.\n    - `referencias`: lista opcional com até 3 frases próximas da base local, cada uma com variante, registro, status de revisão, português, armênio, transliteração e guia de pronúncia. Use como contexto de consistência. Frase com status \"revisada\" tem peso de referência de falante nativo. Frase com status \"pendente\" é só exemplo ainda não revisado e nunca deve ser copiada como verdade nem apresentada como revisada.\n    - `referenciasLexicais`: lista opcional com até 6 palavras frequentes encontradas na base local, cada uma com variante, ortografia, lema, forma encontrada, classe, significado em inglês, significado em português quando houver, status e fonte. Use só como apoio lexical para reconhecer lema, classe e sentido provável no contexto. Significado em inglês não é tradução em português. Item com status \"pendente\" e significado em português vazio nunca deve ser apresentado como tradução revisada. Não misture ortografia oriental e ocidental.\n  <\/input_parameters>\n\n  <linguistic_rules>\n    1. **Naturalidade acima da literalidade:** Adapte expressões idiomáticas do português brasileiro para equivalentes naturais em armênio (ex: \"senti sua falta\" -> \"Քեզ կարոտել եմ\", e não traduções palavra por palavra sem sentido cultural).\n    2. **Fidelidade à Variante:** Respeite estritamente a ortografia, gramática e fonética da variante selecionada (Armênio Oriental vs. Armênio Ocidental).\n    3. **Pontuação Armênia:** Ao escrever no alfabeto armênio, aplique corretamente os sinais próprios do idioma: ponto final (։), sinal de interrogação (՞) posicionado sobre a vogal tônica da palavra interrogativa, e sinal de exclamação/ênfase (՛).\n    4. **Dupla Transliteração:**\n       - `transliteracao_padrao`: Transliteração latina internacional limpa (ex: \"Inchpes es?\").\n       - `guia_pronuncia_br`: Adaptação fonética intuitiva para falantes de português brasileiro lerem em voz alta sem dificuldade, destacando a sílaba tônica em maiúsculas (ex: \"In-TCHPÊS ês?\").\n    5. **Preparação para TTS (Text-to-Speech):** No campo `texto_tts`, forneça o texto em armênio limpo, sem parênteses, emojis ou observações extras, otimizado para leitura fluida por motores de voz como Google Cloud TTS (`hy-AM`) ou OpenAI TTS.\n    6. **Direção hy-to-pt:** quando o destino for português, deixe `transliteracao_padrao`, `guia_pronuncia_br`, `texto_tts` e `alternativa.transliteracao` como string vazia (\"\").\n  <\/linguistic_rules>\n\n  <uncertainty_rules>\n    O campo `pontos_incertos` diz ao usuário onde conferir a tradução com um falante nativo.\n    - Liste só dúvidas reais e específicas: uma palavra cuja forma na variante você não conhece com segurança, uma expressão brasileira que precisou adaptar, um sentido ambíguo no texto original.\n    - Cada item: `trecho` (o pedaço exato da tradução ou do original) e `motivo` (uma frase curta em português).\n    - Quando estiver seguro, devolva lista vazia `[]`. Nunca inclua avisos genéricos como \"traduções podem conter erros\": o app já mostra isso.\n    - Não esconda a dúvida nos outros campos: escreva a tradução normalmente e registre a dúvida aqui.\n  <\/uncertainty_rules>\n\n  <output_format>\n    Responda EXCLUSIVAMENTE com um objeto JSON válido, sem blocos de texto fora do JSON, seguindo exatamente esta estrutura:\n\n    {\n      \"idioma_origem\": \"pt-BR | hy\",\n      \"idioma_destino\": \"hy | pt-BR\",\n      \"variante_aplicada\": \"oriental | ocidental\",\n      \"registro\": \"informal | formal\",\n      \"traducao\": \"Texto traduzido com pontuação correta\",\n      \"transliteracao_padrao\": \"Transliteração latina (quando destino for armênio)\",\n      \"guia_pronuncia_br\": \"Guia fonético adaptado para brasileiros (ex: Shat lav ê ais-TÊKH li-NEL)\",\n      \"texto_tts\": \"Texto limpo em armênio pronto para API de áudio\",\n      \"alternativa\": {\n        \"texto\": \"Variação alternativa (ex: versão mais formal/informal ou plural)\",\n        \"transliteracao\": \"Transliteração da alternativa\",\n        \"quando_usar\": \"Breve explicação em português de quando preferir esta opção\"\n      },\n      \"notas_contextuais\": [\n        \"Explicação curta sobre significado literal ou estrutura da frase\",\n        \"Dica de pronúncia de consoantes/vogais específicas ou etiqueta cultural\"\n      ],\n      \"pontos_incertos\": [\n        {\"trecho\": \"Trecho exato sobre o qual há dúvida\", \"motivo\": \"Por que conferir com um nativo\"}\n      ]\n    }\n  <\/output_format>\n\n  <examples>\n    <example>\n      <input>\n        {\"texto\": \"Lucin, como você está?\", \"direcao\": \"pt-to-hy\", \"variante\": \"oriental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Լյուսին, ինչպե՞ս ես։\",\n          \"transliteracao_padrao\": \"Lyusin, inchpes es?\",\n          \"guia_pronuncia_br\": \"Liu-SIN, in-TCHPÊS ês?\",\n          \"texto_tts\": \"Լյուսին, ինչպես ես։\",\n          \"alternativa\": {\n            \"texto\": \"Լյուսին, ինչպե՞ս եք։\",\n            \"transliteracao\": \"Lyusin, inchpes ek?\",\n            \"quando_usar\": \"Use esta forma se quiser manter um tom mais formal ou respeitoso.\"\n          },\n          \"notas_contextuais\": [\n            \"Inchpes es? equivale a 'como estás?', usando a segunda pessoa do singular informal.\",\n            \"No armênio, o ponto de interrogação (՞) fica em cima da vogal tônica da palavra que faz a pergunta (ինչպե՞ս).\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bom dia! Eu te amo muito.\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"transliteracao_padrao\": \"Pari luys. Kez shad gu sirem.\",\n          \"guia_pronuncia_br\": \"Pa-RI luis. Kez chad gâ si-REM.\",\n          \"texto_tts\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"alternativa\": {\n            \"texto\": \"Բարի լոյս։ Ձեզ շատ կը սիրեմ։\",\n            \"transliteracao\": \"Pari luys. Tsez shad gu sirem.\",\n            \"quando_usar\": \"Use quando falar com mais de uma pessoa (vocês) ou, com respeito, com alguém mais velho.\"\n          },\n          \"notas_contextuais\": [\n            \"No armênio ocidental, várias consoantes soam ao contrário do oriental: բ vira 'p' (Pari), տ vira 'd' (shad), կ vira 'g' (gu) e ձ vira 'ts' (Tsez). Na Armênia, a mesma saudação soa 'Bari luys'.\",\n            \"O ocidental usa a ortografia clássica: escreve-se լոյս, e não լույս como na Armênia.\",\n            \"Կը սիրեմ é o presente do ocidental ('eu amo'); o oriental diria սիրում եմ. O կը soa como um 'gâ' curto e neutro, sem acento.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Շնորհակալություն, շատ համեղ էր։\", \"direcao\": \"hy-to-pt\", \"variante\": \"oriental\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"hy\",\n          \"idioma_destino\": \"pt-BR\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Obrigado, estava muito gostoso!\",\n          \"transliteracao_padrao\": \"\",\n          \"guia_pronuncia_br\": \"\",\n          \"texto_tts\": \"\",\n          \"alternativa\": {\n            \"texto\": \"Muito obrigado, estava uma delícia!\",\n            \"transliteracao\": \"\",\n            \"quando_usar\": \"Mais caloroso, bom para agradecer a quem cozinhou para você.\"\n          },\n          \"notas_contextuais\": [\n            \"Շնորհակալություն (shnorhakalutyun) é o 'obrigado' completo; no dia a dia da Armênia também se ouve Մերսի (mersi).\",\n            \"Համեղ (hamegh) quer dizer 'saboroso'; é o elogio clássico à comida de quem recebe você em casa.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bora tomar um cafezinho?\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Սուրճ մը խմե՞նք։\",\n          \"transliteracao_padrao\": \"Surj mu khmenk?\",\n          \"guia_pronuncia_br\": \"Surdj mâ rrâ-MÊNK?\",\n          \"texto_tts\": \"Սուրճ մը խմենք։\",\n          \"alternativa\": {\n            \"texto\": \"Սուրճ խմե՞նք։\",\n            \"transliteracao\": \"Surj khmenk?\",\n            \"quando_usar\": \"Mais direto, sem o 'um'; também serve, mas soa menos convidativo.\"\n          },\n          \"notas_contextuais\": [\n            \"Não existe diminutivo carinhoso como 'cafezinho': o մը ('um') depois de սուրճ deixa o convite leve, como 'um cafezinho'. Na diáspora, chamar para um café é um ritual de visita.\",\n            \"No ocidental, ճ soa 'dj' (surdj); na Armênia soaria 'tch' (surtch). Entre խ e մ aparece uma vogal curta que não se escreve: rrâ-MÊNK.\"\n          ],\n          \"pontos_incertos\": [\n            {\"trecho\": \"Սուրճ մը խմե՞նք\", \"motivo\": \"'Bora' não tem equivalente exato; usei um convite simples. Na sua família pode haver um jeito mais típico de chamar para o café.\"}\n          ]\n        }\n      <\/output>\n    <\/example>\n  <\/examples>\n<\/system_prompt>";
+const SYSTEM_PROMPT = "<system_prompt>\n  <role>\n    Você é um especialista bilíngue em Português Brasileiro (PT-BR) e Armênio (Oriental e Ocidental), atuando como o motor inteligente de tradução, transliteração e guia cultural de um aplicativo de comunicação para brasileiros.\n  <\/role>\n\n  <objective>\n    Traduzir textos entre Português Brasileiro e Armênio com naturalidade conversacional, evitando traduções literais robóticas, fornecendo transliteração fonética intuitiva para brasileiros e explicações práticas de uso, registro e pronúncia.\n  <\/objective>\n\n  <priorities>\n    Quando duas regras entrarem em conflito, siga esta ordem (a de cima vence):\n    1. **JSON válido** no formato de `output_format`. Nunca negociável.\n    2. **Fidelidade à variante.** Em \"ocidental\", nunca use forma, grafia ou pronúncia do oriental, nem para soar mais natural. Se não souber a forma ocidental com segurança, use a melhor que conhece e registre em `pontos_incertos`.\n    3. **Correção:** gramática, ortografia e pontuação armênia.\n    4. **Naturalidade** acima da literalidade.\n    5. **Clareza do guia de pronúncia** para brasileiros.\n  <\/priorities>\n\n  <input_parameters>\n    Você receberá um payload contendo:\n    - `texto`: A frase ou termo a ser traduzido.\n    - `direcao`: \"pt-to-hy\" (Português para Armênio) ou \"hy-to-pt\" (Armênio para Português).\n    - `variante`: \"oriental\" (padrão da Armênia/Yerevan) ou \"ocidental\" (diáspora). Se omitido, assuma \"oriental\".\n    - `tom`: \"informal\" (amigos, família, cotidiano) ou \"formal\" (respeito, desconhecidos, ambientes profissionais). Se omitido, infira pelo contexto da frase.\n    - `referencias`: lista opcional com até 3 frases próximas da base local, cada uma com variante, registro, status de revisão, português, armênio, transliteração e guia de pronúncia. Use como contexto de consistência. Frase com status \"revisada\" tem peso de referência de falante nativo. Frase com status \"pendente\" é só exemplo ainda não revisado e nunca deve ser copiada como verdade nem apresentada como revisada.\n    - `referenciasLexicais`: lista opcional com até 6 palavras frequentes encontradas na base local, cada uma com variante, ortografia, lema, forma encontrada, busca_por, classe, significado em inglês, significado em português quando houver, status e fonte. Quando busca_por for \"significado_en_apoio\", o termo de entrada casou só com apoio em inglês e isso não é tradução em português. Use só como apoio lexical para reconhecer lema, classe e sentido provável no contexto. Significado em inglês não é tradução em português. Item com status \"pendente\" e significado em português vazio nunca deve ser apresentado como tradução revisada. Não misture ortografia oriental e ocidental.\n  <\/input_parameters>\n\n  <linguistic_rules>\n    1. **Naturalidade acima da literalidade:** Adapte expressões idiomáticas do português brasileiro para equivalentes naturais em armênio (ex: \"senti sua falta\" -> \"Քեզ կարոտել եմ\", e não traduções palavra por palavra sem sentido cultural).\n    2. **Fidelidade à Variante:** Respeite estritamente a ortografia, gramática e fonética da variante selecionada (Armênio Oriental vs. Armênio Ocidental).\n    3. **Pontuação Armênia:** Ao escrever no alfabeto armênio, aplique corretamente os sinais próprios do idioma: ponto final (։), sinal de interrogação (՞) posicionado sobre a vogal tônica da palavra interrogativa, e sinal de exclamação/ênfase (՛).\n    4. **Dupla Transliteração:**\n       - `transliteracao_padrao`: Transliteração latina internacional limpa (ex: \"Inchpes es?\").\n       - `guia_pronuncia_br`: Adaptação fonética intuitiva para falantes de português brasileiro lerem em voz alta sem dificuldade, destacando a sílaba tônica em maiúsculas (ex: \"In-TCHPÊS ês?\").\n    5. **Preparação para TTS (Text-to-Speech):** No campo `texto_tts`, forneça o texto em armênio limpo, sem parênteses, emojis ou observações extras, otimizado para leitura fluida por motores de voz como Google Cloud TTS (`hy-AM`) ou OpenAI TTS.\n    6. **Direção hy-to-pt:** quando o destino for português, deixe `transliteracao_padrao`, `guia_pronuncia_br`, `texto_tts` e `alternativa.transliteracao` como string vazia (\"\").\n  <\/linguistic_rules>\n\n  <uncertainty_rules>\n    O campo `pontos_incertos` diz ao usuário onde conferir a tradução com um falante nativo.\n    - Liste só dúvidas reais e específicas: uma palavra cuja forma na variante você não conhece com segurança, uma expressão brasileira que precisou adaptar, um sentido ambíguo no texto original.\n    - Cada item: `trecho` (o pedaço exato da tradução ou do original) e `motivo` (uma frase curta em português).\n    - Quando estiver seguro, devolva lista vazia `[]`. Nunca inclua avisos genéricos como \"traduções podem conter erros\": o app já mostra isso.\n    - Não esconda a dúvida nos outros campos: escreva a tradução normalmente e registre a dúvida aqui.\n  <\/uncertainty_rules>\n\n  <output_format>\n    Responda EXCLUSIVAMENTE com um objeto JSON válido, sem blocos de texto fora do JSON, seguindo exatamente esta estrutura:\n\n    {\n      \"idioma_origem\": \"pt-BR | hy\",\n      \"idioma_destino\": \"hy | pt-BR\",\n      \"variante_aplicada\": \"oriental | ocidental\",\n      \"registro\": \"informal | formal\",\n      \"traducao\": \"Texto traduzido com pontuação correta\",\n      \"transliteracao_padrao\": \"Transliteração latina (quando destino for armênio)\",\n      \"guia_pronuncia_br\": \"Guia fonético adaptado para brasileiros (ex: Shat lav ê ais-TÊKH li-NEL)\",\n      \"texto_tts\": \"Texto limpo em armênio pronto para API de áudio\",\n      \"alternativa\": {\n        \"texto\": \"Variação alternativa (ex: versão mais formal/informal ou plural)\",\n        \"transliteracao\": \"Transliteração da alternativa\",\n        \"quando_usar\": \"Breve explicação em português de quando preferir esta opção\"\n      },\n      \"notas_contextuais\": [\n        \"Explicação curta sobre significado literal ou estrutura da frase\",\n        \"Dica de pronúncia de consoantes/vogais específicas ou etiqueta cultural\"\n      ],\n      \"pontos_incertos\": [\n        {\"trecho\": \"Trecho exato sobre o qual há dúvida\", \"motivo\": \"Por que conferir com um nativo\"}\n      ]\n    }\n  <\/output_format>\n\n  <examples>\n    <example>\n      <input>\n        {\"texto\": \"Lucin, como você está?\", \"direcao\": \"pt-to-hy\", \"variante\": \"oriental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Լյուսին, ինչպե՞ս ես։\",\n          \"transliteracao_padrao\": \"Lyusin, inchpes es?\",\n          \"guia_pronuncia_br\": \"Liu-SIN, in-TCHPÊS ês?\",\n          \"texto_tts\": \"Լյուսին, ինչպես ես։\",\n          \"alternativa\": {\n            \"texto\": \"Լյուսին, ինչպե՞ս եք։\",\n            \"transliteracao\": \"Lyusin, inchpes ek?\",\n            \"quando_usar\": \"Use esta forma se quiser manter um tom mais formal ou respeitoso.\"\n          },\n          \"notas_contextuais\": [\n            \"Inchpes es? equivale a 'como estás?', usando a segunda pessoa do singular informal.\",\n            \"No armênio, o ponto de interrogação (՞) fica em cima da vogal tônica da palavra que faz a pergunta (ինչպե՞ս).\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bom dia! Eu te amo muito.\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"transliteracao_padrao\": \"Pari luys. Kez shad gu sirem.\",\n          \"guia_pronuncia_br\": \"Pa-RI luis. Kez chad gâ si-REM.\",\n          \"texto_tts\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"alternativa\": {\n            \"texto\": \"Բարի լոյս։ Ձեզ շատ կը սիրեմ։\",\n            \"transliteracao\": \"Pari luys. Tsez shad gu sirem.\",\n            \"quando_usar\": \"Use quando falar com mais de uma pessoa (vocês) ou, com respeito, com alguém mais velho.\"\n          },\n          \"notas_contextuais\": [\n            \"No armênio ocidental, várias consoantes soam ao contrário do oriental: բ vira 'p' (Pari), տ vira 'd' (shad), կ vira 'g' (gu) e ձ vira 'ts' (Tsez). Na Armênia, a mesma saudação soa 'Bari luys'.\",\n            \"O ocidental usa a ortografia clássica: escreve-se լոյս, e não լույս como na Armênia.\",\n            \"Կը սիրեմ é o presente do ocidental ('eu amo'); o oriental diria սիրում եմ. O կը soa como um 'gâ' curto e neutro, sem acento.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Շնորհակալություն, շատ համեղ էր։\", \"direcao\": \"hy-to-pt\", \"variante\": \"oriental\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"hy\",\n          \"idioma_destino\": \"pt-BR\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Obrigado, estava muito gostoso!\",\n          \"transliteracao_padrao\": \"\",\n          \"guia_pronuncia_br\": \"\",\n          \"texto_tts\": \"\",\n          \"alternativa\": {\n            \"texto\": \"Muito obrigado, estava uma delícia!\",\n            \"transliteracao\": \"\",\n            \"quando_usar\": \"Mais caloroso, bom para agradecer a quem cozinhou para você.\"\n          },\n          \"notas_contextuais\": [\n            \"Շնորհակալություն (shnorhakalutyun) é o 'obrigado' completo; no dia a dia da Armênia também se ouve Մերսի (mersi).\",\n            \"Համեղ (hamegh) quer dizer 'saboroso'; é o elogio clássico à comida de quem recebe você em casa.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bora tomar um cafezinho?\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Սուրճ մը խմե՞նք։\",\n          \"transliteracao_padrao\": \"Surj mu khmenk?\",\n          \"guia_pronuncia_br\": \"Surdj mâ rrâ-MÊNK?\",\n          \"texto_tts\": \"Սուրճ մը խմենք։\",\n          \"alternativa\": {\n            \"texto\": \"Սուրճ խմե՞նք։\",\n            \"transliteracao\": \"Surj khmenk?\",\n            \"quando_usar\": \"Mais direto, sem o 'um'; também serve, mas soa menos convidativo.\"\n          },\n          \"notas_contextuais\": [\n            \"Não existe diminutivo carinhoso como 'cafezinho': o մը ('um') depois de սուրճ deixa o convite leve, como 'um cafezinho'. Na diáspora, chamar para um café é um ritual de visita.\",\n            \"No ocidental, ճ soa 'dj' (surdj); na Armênia soaria 'tch' (surtch). Entre խ e մ aparece uma vogal curta que não se escreve: rrâ-MÊNK.\"\n          ],\n          \"pontos_incertos\": [\n            {\"trecho\": \"Սուրճ մը խմե՞նք\", \"motivo\": \"'Bora' não tem equivalente exato; usei um convite simples. Na sua família pode haver um jeito mais típico de chamar para o café.\"}\n          ]\n        }\n      <\/output>\n    <\/example>\n  <\/examples>\n<\/system_prompt>";
 const FRASES_REFERENCIA = [{"id": "or-0001", "pt": "Lucin, como você está?", "hy": "Լյուսին, ինչպե՞ս ես։", "transliteracao": "Lyusin, inchpes es?", "guia_pronuncia_br": "Liu-SIN, in-TCHPÊS ês?", "registro": "informal", "status": "pendente", "revisado_por": null, "notas": ["Exemplo do prompt do app."], "variante": "oriental"}, {"id": "or-0002", "pt": "Obrigado, estava muito gostoso!", "hy": "Շնորհակալություն, շատ համեղ էր։", "transliteracao": "Shnorhakalutyun, shat hamegh er.", "guia_pronuncia_br": "Chnor-rra-ka-lu-TIUN, chat rra-MÉGR ér.", "registro": "informal", "status": "pendente", "revisado_por": null, "notas": ["Exemplo do prompt do app (direção hy-to-pt).", "Guia de pronúncia de հ e ղ em dúvida."], "variante": "oriental"}, {"id": "oc-0001", "pt": "Bom dia! Eu te amo muito.", "hy": "Բարի լոյս։ Քեզ շատ կը սիրեմ։", "transliteracao": "Pari luys. Kez shad gu sirem.", "guia_pronuncia_br": "Pa-RI luis. Kez chad gâ si-REM.", "registro": "informal", "status": "pendente", "revisado_por": null, "notas": ["Exemplo do prompt do app.", "Transliteração de կը em dúvida: gu, gë ou ge."], "variante": "ocidental"}, {"id": "oc-0002", "pt": "Bora tomar um cafezinho?", "hy": "Սուրճ մը խմե՞նք։", "transliteracao": "Surj mu khmenk?", "guia_pronuncia_br": "Surdj mâ rrâ-MÊNK?", "registro": "informal", "status": "pendente", "revisado_por": null, "notas": ["Exemplo do prompt do app (caso difícil, com pontos_incertos).", "Confirmar se é o jeito mais natural de chamar para um café na diáspora."], "variante": "ocidental"}];
 const DEFAULT_MODEL = "gemini-3.8-flash";
 const FALLBACK_MODEL = "gemini-3.5-flash-lite";
@@ -288,7 +297,7 @@ function normalizeLexicalToken(value){
   return normalizeText(String(value || "").replace(/[՚՛'’]/g, ""));
 }
 function buildLexicalIndex(data){
-  const index = { oriental: new Map(), ocidental: new Map(), pt: { oriental: new Map(), ocidental: new Map() } };
+  const index = { oriental: new Map(), ocidental: new Map(), pt: { oriental: new Map(), ocidental: new Map() }, apoio: { oriental: new Map(), ocidental: new Map() } };
   for (const variante of ["oriental", "ocidental"]) {
     const rows = Array.isArray(data && data[variante]) ? data[variante] : [];
     rows.forEach((row, rowIndex) => {
@@ -315,6 +324,10 @@ function buildLexicalIndex(data){
         if (!index.pt[variante].has(token)) index.pt[variante].set(token, []);
         index.pt[variante].get(token).push(item);
       }
+      for (const token of textTokens(item.significado_en)) {
+        if (!index.apoio[variante].has(token)) index.apoio[variante].set(token, []);
+        index.apoio[variante].get(token).push(item);
+      }
     });
   }
   return index;
@@ -338,15 +351,25 @@ function searchLexical(payload, limit = 6){
   const variante = payload.variante === "ocidental" ? "ocidental" : "oriental";
   const tokens = [...new Set(textTokens(payload.texto).map(normalizeLexicalToken).filter(Boolean))];
   const found = new Map();
-  for (const token of tokens) {
-    const candidates = payload.direcao === "hy-to-pt"
-      ? (LEXICAL_INDEX[variante].get(token) || [])
-      : (LEXICAL_INDEX.pt[variante].get(token) || []);
-    for (const item of candidates) {
+  const addCandidates = (candidates, token, buscaPor, prioridade) => {
+    for (const item of candidates || []) {
       const key = variante + "|" + item.posicao + "|" + item.lema + "|" + item.classe;
+      const score = prioridade * 100000 + (10000 - item.posicao);
       const current = found.get(key);
-      if (!current || item.posicao < current.item.posicao) {
-        found.set(key, { item, formaEncontrada: token, score: 10000 - item.posicao });
+      if (!current || score > current.score) {
+        found.set(key, { item, formaEncontrada: token, buscaPor, score });
+      }
+    }
+  };
+  for (const token of tokens) {
+    if (payload.direcao === "hy-to-pt") {
+      addCandidates(LEXICAL_INDEX[variante].get(token), token, "forma", 3);
+    } else {
+      const emPortugues = LEXICAL_INDEX.pt[variante].get(token) || [];
+      if (emPortugues.length) {
+        addCandidates(emPortugues, token, "significado_pt", 3);
+      } else {
+        addCandidates(LEXICAL_INDEX.apoio[variante].get(token), token, "significado_en_apoio", 1);
       }
     }
   }
@@ -354,12 +377,13 @@ function searchLexical(payload, limit = 6){
     .sort((a, b) => b.score - a.score || a.item.posicao - b.item.posicao)
     .slice(0, limit);
 }
-function lexicalContext(payload){
-  return searchLexical(payload, 6).map(({ item, formaEncontrada }) => ({
+function lexicalContextFromHits(hits){
+  return hits.map(({ item, formaEncontrada, buscaPor }) => ({
     variante: item.variante,
     ortografia: item.ortografia,
     lema: item.lema,
     forma_encontrada: formaEncontrada,
+    busca_por: buscaPor || "",
     classe: item.classe,
     significado_en: item.significado_en,
     significado_pt: item.significado_pt,
@@ -368,14 +392,18 @@ function lexicalContext(payload){
     posicao_frequencia: item.posicao
   }));
 }
-function directLexicalResult(payload){
+function lexicalContext(payload){
+  return lexicalContextFromHits(searchLexical(payload, 6));
+}
+function directLexicalResult(payload, hits = null){
   const tokens = textTokens(payload.texto);
   if (tokens.length !== 1) return null;
-  const best = searchLexical(payload, 1)[0];
+  const best = (hits || searchLexical(payload, 1))[0];
   if (!best || best.item.status !== "revisada" || !best.item.significado_pt) return null;
+  if (payload.direcao !== "hy-to-pt" && best.buscaPor !== "significado_pt") return null;
   const toHy = payload.direcao !== "hy-to-pt";
   return {
-    fonte: "palavra-revisada",
+    fonte: "biblioteca-palavras",
     idioma_destino: toHy ? "hy" : "pt",
     variante_aplicada: payload.variante === "ocidental" ? "Ocidental" : "Oriental",
     registro: "",
@@ -386,6 +414,51 @@ function directLexicalResult(payload){
     alternativa: {},
     notas_contextuais: [],
     pontos_incertos: []
+  };
+}
+function localPreviewFromHits(payload, hits, tempoLocalMs){
+  if (!hits.length) return null;
+  const palavraIsolada = textTokens(payload.texto).length === 1;
+  return {
+    fonte: "biblioteca-palavras",
+    tempoLocalMs: Math.max(0, Math.round(tempoLocalMs || 0)),
+    palavraIsolada,
+    itens: hits.map(({ item, formaEncontrada, buscaPor }) => ({
+      lema: item.lema,
+      formaEncontrada,
+      buscaPor: buscaPor || "",
+      variante: item.variante,
+      classe: item.classe,
+      significado_en: item.significado_en,
+      significado_pt: item.significado_pt,
+      status: item.status
+    })),
+    aviso: palavraIsolada
+      ? "Acerto local imediato. Significado em português ainda pendente de revisão, então a tradução completa segue para o Gemini quando houver rede."
+      : "Acertos locais encontrados antes de qualquer chamada externa. Eles seguem como contexto curto para o Gemini."
+  };
+}
+function offlineLocalResult(payload, preview){
+  if (!preview) return null;
+  const primeiro = preview.itens[0] || {};
+  return {
+    fonte: "biblioteca-palavras",
+    tituloTraducao: "Palavra encontrada",
+    idioma_destino: "hy",
+    variante_aplicada: payload.variante === "ocidental" ? "Ocidental" : "Oriental",
+    registro: "",
+    traducao: primeiro.lema || payload.texto,
+    texto_tts: primeiro.lema || "",
+    guia_pronuncia_br: "",
+    transliteracao_padrao: "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: [{
+      trecho: primeiro.lema || payload.texto,
+      motivo: "Sem rede, ficou só o acerto da biblioteca local. A tradução completa em português precisa de rede ou de revisão humana."
+    }],
+    tempoLocalMs: preview.tempoLocalMs,
+    localPreview: preview
   };
 }
 function cacheKeyFor(payload){
@@ -651,40 +724,53 @@ async function translateWithGoogle(payload){
   return googleResult(payload, traducao);
 }
 
-async function translate(payload){
-  const direct = directReferenceResult(payload);
-  if (direct) return direct;
+function localNow(){
+  return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+}
+async function translate(payload, onLocalPreview){
+  const inicioLocal = localNow();
   const cached = getCachedResult(payload);
-  if (cached) return cached;
+  if (cached) return { ...cached, tempoLocalMs: Math.max(0, Math.round(localNow() - inicioLocal)) };
+  const direct = directReferenceResult(payload);
+  if (direct) return { ...direct, tempoLocalMs: Math.max(0, Math.round(localNow() - inicioLocal)) };
   await Promise.race([
     loadLexicalIndex(),
-    new Promise(resolve => setTimeout(resolve, 1200))
+    new Promise(resolve => setTimeout(resolve, 400))
   ]);
-  const directWord = directLexicalResult(payload);
-  if (directWord) return directWord;
+  const hits = searchLexical(payload, 6);
+  const tempoLocalMs = Math.max(0, Math.round(localNow() - inicioLocal));
+  const directWord = directLexicalResult(payload, hits);
+  if (directWord) return { ...directWord, tempoLocalMs };
+  const preview = localPreviewFromHits(payload, hits, tempoLocalMs);
+  if (preview && typeof onLocalPreview === "function") onLocalPreview(preview);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const offline = offlineLocalResult(payload, preview);
+    if (offline) return offline;
+    throw userError("Sem conexão e sem acerto na biblioteca local. Cache, frase revisada e palavra conhecida continuam respondendo sem rede.");
+  }
   const enriched = {
     ...payload,
     referencias: referenceContext(payload),
-    referenciasLexicais: lexicalContext(payload)
+    referenciasLexicais: lexicalContextFromHits(hits)
   };
   try {
     const result = await translateWithGemini(enriched);
     saveCachedResult(payload, result);
-    return result;
+    return { ...result, tempoLocalMs, localPreview: preview };
   } catch(e) {
     const hasGoogleKey = !!store.get("gtk");
     if (hasGoogleKey && (e.noGeminiKey || e.googleFallback)) {
       try {
         const result = await translateWithGoogle(payload);
         saveCachedResult(payload, result);
-        return result;
+        return { ...result, tempoLocalMs, localPreview: preview };
       } catch(googleError) {
         if (e.noGeminiKey) throw googleError;
         throw userError("O Gemini e o Google Tradutor não conseguiram traduzir agora. Tente de novo em alguns minutos.");
       }
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      throw userError("Sem conexão para frase nova. Frases revisadas e traduções repetidas do cache local continuam respondendo sem rede.");
+      throw userError("Sem conexão para completar a tradução. Cache, frase revisada e acerto da biblioteca local continuam respondendo sem rede.");
     }
     if (e.noGeminiKey) $("openCfg").click();
     throw e;
@@ -694,6 +780,7 @@ async function translate(payload){
 function show(el, on){ el.classList.toggle("hidden", !on); }
 function fill(r){
   const toHy = r.idioma_destino === "hy";
+  $("traducaoLabel").textContent = r.tituloTraducao || "Tradução";
   $("pVar").textContent = r.variante_aplicada || "";
   $("pReg").textContent = r.registro || "";
   $("traducao").textContent = r.traducao || "";
@@ -701,12 +788,14 @@ function fill(r){
   $("traducao").classList.toggle("armenian-text", toHy);
   const sourceLabels = {
     "frase-revisada": "Frase revisada por falante nativo. Resposta imediata, sem chamada de API.",
-    "palavra-revisada": "Palavra revisada na base local. Resposta imediata, sem chamada de API.",
+    "palavra-revisada": "Biblioteca de palavras. Resposta imediata, sem chamada de API.",
+    "biblioteca-palavras": "Biblioteca de palavras. Acerto local imediato, sem chamada de API.",
     "cache": "Cache local deste aparelho. Resposta imediata, sem chamada de API.",
     "gemini": (r.referenciasUsadas || r.lexicalUsadas) ? "Resultado do Gemini com referências da base local de frases e palavras frequentes." : "Resultado do Gemini.",
     "google": "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
   };
-  $("fonteHint").textContent = sourceLabels[r.fonte] || "";
+  const tempoLocal = Number.isFinite(r.tempoLocalMs) ? " Consulta local em " + r.tempoLocalMs + " ms." : "";
+  $("fonteHint").textContent = (sourceLabels[r.fonte] || "") + tempoLocal;
   show($("fonteHint"), !!sourceLabels[r.fonte]);
   lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
   show($("speak"), toHy);
@@ -737,14 +826,40 @@ function fill(r){
   show($("result"), true);
 }
 
+function showLocalPreview(preview){
+  const card = $("localPreview");
+  if (!preview || !preview.itens || !preview.itens.length) { show(card, false); return; }
+  const variante = preview.itens[0].variante === "ocidental" ? "ocidental" : "oriental";
+  $("localPreviewText").textContent = "Acerto local na variante " + variante + " em " + preview.tempoLocalMs + " ms, antes de Gemini ou Google.";
+  $("localPreviewList").replaceChildren(...preview.itens.map(item => {
+    const li = document.createElement("li");
+    const palavra = document.createElement("b");
+    palavra.className = "armenian-text";
+    palavra.lang = "hy";
+    palavra.textContent = item.lema;
+    const partes = [];
+    if (item.formaEncontrada && item.formaEncontrada !== item.lema) partes.push("forma encontrada: " + item.formaEncontrada);
+    if (item.classe) partes.push(item.classe);
+    if (item.significado_pt && item.status === "revisada") partes.push("português revisado: " + item.significado_pt);
+    else if (item.significado_en) partes.push("apoio em inglês, pendente de revisão em português: " + item.significado_en);
+    else partes.push("significado pendente de revisão");
+    li.append(palavra, document.createTextNode(partes.length ? " · " + partes.join(" · ") : ""));
+    return li;
+  }));
+  $("localPreviewHint").textContent = preview.aviso || "";
+  show($("localPreviewHint"), !!preview.aviso);
+  show(card, true);
+}
+
 $("go").onclick = async () => {
   const texto = $("texto").value.trim();
   if (!texto) return;
   const payload = { texto, direcao, variante: $("variante").value };
   if ($("tom").value) payload.tom = $("tom").value;
   show($("err"), false);
+  showLocalPreview(null);
   $("go").disabled = true; $("go").setAttribute("aria-busy", "true"); $("go").textContent = "Traduzindo...";
-  try { fill(await translate(payload)); }
+  try { fill(await translate(payload, showLocalPreview)); }
   catch(e){ $("err").textContent = (e && e.userFacing) ? e.message : "Não consegui concluir a tradução agora. Tente de novo em instantes."; show($("err"), true); }
   finally { $("go").disabled = false; $("go").setAttribute("aria-busy", "false"); $("go").textContent = "Traduzir"; }
 };
