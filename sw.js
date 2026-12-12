@@ -1,11 +1,13 @@
-const CACHE_VERSION = "tradutor-armenio-v1";
+const CACHE_VERSION = "tradutor-armenio-v2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/fonts/NotoSansArmenian.ttf",
-  "./assets/fonts/OFL.txt"
+  "./assets/fonts/OFL.txt",
+  "./dados/palavras/indice.json",
+  "./dados/palavras/ATRIBUICAO.md"
 ];
 
 self.addEventListener("install", event => {

@@ -73,9 +73,11 @@ Este projeto é mantido por um criador da diáspora armênia no Brasil. O arquiv
 | `prompts/system_prompt.xml` | Prompt de sistema, o "motor" do tradutor |
 | `build.py` | Junta prompt, template e índice local de frases no `index.html` |
 | `dados/frases/` | Frases de referência por variante |
+| `dados/palavras/` | Palavras frequentes por variante, índice compacto, atribuição e licenças dos dados |
+| `ferramentas/gerar_palavras_frequentes.py` | Geração reproduzível da base de palavras a partir das fontes baixadas como dados |
 | `assets/fonts/` | Fonte armênia local, licença OFL e atribuição |
 | `sw.js`, `manifest.webmanifest` | Preparação offline do app, da fonte e do índice embutido |
-| `validar_dados.py`, `tests/` | Conferência do formato das frases |
+| `validar_dados.py`, `tests/` | Conferência do formato das frases e das palavras frequentes |
 | `docs/` | Roteiro, IAN e decisões de design |
 
 ## Licença
@@ -97,3 +99,15 @@ O caminho offline está preparado com manifesto e service worker versionado. Dep
 Privacidade: busca local e cache ficam no aparelho. Texto novo só sai do aparelho quando vai para a API oficial configurada pela pessoa, Gemini ou Google Cloud Translation. Chaves continuam salvas só no aparelho.
 
 Nos modelos Gemini 3, a tradução pede nível de raciocínio `low` para responder mais rápido em frases curtas. Se a API recusar esse campo, o app tenta uma vez sem ele antes de usar qualquer reserva. A temperatura segue em 0.3 para manter baixa variação na tradução e no JSON de saída.
+
+## Palavras frequentes na busca local
+
+A base lexical tem 2.500 itens orientais e 2.500 itens ocidentais. Ela foi preparada para responder rápido sem carregar centenas de milhares de palavras no app. O arquivo `dados/palavras/indice.json` é compacto, carrega separado depois da abertura e entra no guardado offline depois da primeira visita em endereço seguro.
+
+No oriental, a seleção veio da frequência e das análises do Eastern Armenian National Corpus no repositório `uniparser-grammar-eastern-armenian`, sob licença MIT. Formas frequentes foram agrupadas por lema e classe, com contagem dividida quando uma forma tinha mais de uma análise válida. A ortografia marcada é oriental literária, predominantemente reformada.
+
+No ocidental, a seleção veio do Nayiri Armenian Lexicon e do Corpus of Western Armenian, ambos de Serouj Ourishian sob CC BY 4.0, com apoio registrado da Fundação Calouste Gulbenkian. Os lexemas foram ordenados pelas ocorrências no corpus ocidental e a ortografia marcada é ocidental tradicional. Oriental e ocidental ficam separados.
+
+As fontes trazem significado em inglês para a maior parte dos itens. Esse significado é apoio interno de contexto e não é tradução em português. Nesta primeira base, `significado_pt` ficou vazio e todo item ficou pendente de revisão humana. Por isso palavra isolada ainda não responde direto sem API. Em frase nova, até 6 palavras encontradas vão como contexto lexical curto ao Gemini, com lema, forma encontrada, classe, significado em inglês, status e fonte. Quando houver significado em português revisado, a palavra isolada poderá responder direto sem API.
+
+Atribuição completa, método, limites e licenças dos dados estão em `dados/palavras/ATRIBUICAO.md`. O código segue MIT e os dados mantêm as licenças próprias.
