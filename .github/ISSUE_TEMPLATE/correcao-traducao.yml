@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Obrigado por ajudar! Você não precisa saber programar. Escreva do seu jeito, em português, armênio ou os dois.
+        Obrigado por ajudar! Você não precisa saber programar. Escreva do seu jeito, em português, armênio ou os dois. Nunca cole chave de API, senha, documento de família ou dado pessoal aqui.
   - type: dropdown
     id: variante
     attributes:
