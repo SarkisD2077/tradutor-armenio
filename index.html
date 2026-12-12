@@ -147,8 +147,24 @@ function renderDir(){
 $("swap").onclick = () => { direcao = direcao === "pt-to-hy" ? "hy-to-pt" : "pt-to-hy"; renderDir(); };
 renderDir();
 
-$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("model").value = store.get("gm") || DEFAULT_MODEL; $("cfg").showModal(); };
-$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gm", $("model").value.trim() || DEFAULT_MODEL); $("cfg").close(); };
+function normalizeModel(value){
+  const model = String(value || "").trim().replace(/^models\//i, "");
+  return /^[a-z0-9][a-z0-9._-]*$/i.test(model) ? model : "";
+}
+function correctSavedModel(){
+  store.set("gm", DEFAULT_MODEL);
+  const input = $("model");
+  if (input) input.value = DEFAULT_MODEL;
+}
+function savedModel(){
+  const raw = store.get("gm");
+  const model = normalizeModel(raw);
+  if (raw && !model) { correctSavedModel(); return DEFAULT_MODEL; }
+  return model || DEFAULT_MODEL;
+}
+
+$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("model").value = savedModel(); $("cfg").showModal(); };
+$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gm", normalizeModel($("model").value) || DEFAULT_MODEL); $("cfg").close(); };
 $("cfgClear").onclick = () => { store.del("gk"); $("apiKey").value = ""; };
 
 function extractJson(text){
@@ -166,29 +182,86 @@ async function getSample(){
   catch(e){ return null; }
 }
 
+function userError(message){
+  const err = new Error(message);
+  err.userFacing = true;
+  return err;
+}
+
+function friendlyApiMessage(status, detail){
+  if (/api key/i.test(detail)) return "A chave do Gemini não foi aceita. Confira a chave nas configurações e tente de novo.";
+  if (status === 401 || status === 403) return "O Gemini recusou o acesso com esta chave. Confira a chave e as permissões do projeto.";
+  if (status === 429) return "O limite de uso do Gemini foi atingido por agora. Tente de novo em alguns minutos.";
+  if (status === 404 || /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(detail)) {
+    return "O modelo do Gemini não está disponível agora. Tente de novo em alguns minutos.";
+  }
+  if (status >= 500) return "O Gemini está instável agora. Tente de novo em alguns minutos.";
+  return "Não consegui concluir a tradução agora. Tente de novo em instantes.";
+}
+
+function apiError(status, data){
+  const detail = (data && data.error && data.error.message) || "";
+  const err = userError(friendlyApiMessage(status, detail));
+  err.status = status;
+  err.apiMessage = detail;
+  err.apiStatus = (data && data.error && data.error.status) || "";
+  return err;
+}
+
+function isModelNotFound(err){
+  return !!err && (
+    err.status === 404 ||
+    err.apiStatus === "NOT_FOUND" ||
+    /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(err.apiMessage || "")
+  );
+}
+
+async function requestGemini(key, model, payload){
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+      })
+    });
+  } catch(e) {
+    throw userError("Não consegui falar com o Gemini agora. Confira sua conexão e tente de novo.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(res.status, data);
+  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+  if (!text) throw userError("O Gemini respondeu sem tradução. Tente de novo em instantes.");
+  try { return extractJson(text); }
+  catch(e) { throw userError("A resposta veio fora do formato esperado. Tente traduzir de novo."); }
+}
+
 async function callGemini(payload){
   const sample = await getSample();
   if (sample) {
-    const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
-    return extractJson(out.text);
+    try {
+      const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
+      return extractJson(out.text);
+    } catch(e) {
+      throw userError("Não consegui concluir a tradução agora. Tente de novo em instantes.");
+    }
   }
   const key = store.get("gk");
-  if (!key) { $("openCfg").click(); throw new Error("Cole sua chave do Gemini nas configurações."); }
-  const model = store.get("gm") || DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
-    })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data.error && data.error.message) || ("Erro " + res.status));
-  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-  return extractJson(text);
+  if (!key) { $("openCfg").click(); throw userError("Cole sua chave do Gemini nas configurações."); }
+  const model = savedModel();
+  try {
+    return await requestGemini(key, model, payload);
+  } catch(e) {
+    if (model !== DEFAULT_MODEL && isModelNotFound(e)) {
+      correctSavedModel();
+      return requestGemini(key, DEFAULT_MODEL, payload);
+    }
+    throw e;
+  }
 }
 
 function show(el, on){ el.classList.toggle("hidden", !on); }
@@ -231,7 +304,7 @@ $("go").onclick = async () => {
   show($("err"), false);
   $("go").disabled = true; $("go").textContent = "Traduzindo...";
   try { fill(await callGemini(payload)); }
-  catch(e){ $("err").textContent = e.message || String(e); show($("err"), true); }
+  catch(e){ $("err").textContent = (e && e.userFacing) ? e.message : "Não consegui concluir a tradução agora. Tente de novo em instantes."; show($("err"), true); }
   finally { $("go").disabled = false; $("go").textContent = "Traduzir"; }
 };
 
