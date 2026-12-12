@@ -62,7 +62,7 @@ class TestRagFonteLocal(unittest.TestCase):
         self.assertEqual(self.manifest["name"], "Tradutor Armênio")
         self.assertEqual(self.manifest["display"], "standalone")
         for trecho in (
-            'const CACHE_VERSION = "tradutor-armenio-v1";',
+            'const CACHE_VERSION = "tradutor-armenio-v2";',
             '"./index.html"',
             '"./assets/fonts/NotoSansArmenian.ttf"',
             "url.origin !== self.location.origin",
