@@ -84,6 +84,7 @@
       </div>
       <div class="label" style="margin-top:10px">Tradução</div>
       <div class="big" id="traducao"></div>
+      <div class="hint hidden" id="fonteHint" style="margin-top:8px"></div>
       <div class="hint hidden" id="ttsHint"></div>
     </div>
     <div class="card warn hidden" id="cIncertos">
@@ -114,20 +115,25 @@
 
 <dialog id="cfg">
   <h3 style="margin:0 0 4px">Configurações</h3>
-  <p class="hint" style="margin:0">A chave fica salva só neste aparelho (localStorage) e é enviada apenas ao Google.</p>
+  <p class="hint" style="margin:0">As chaves ficam salvas só neste aparelho (localStorage) e são enviadas apenas às APIs oficiais do Google configuradas por você.</p>
   <label for="apiKey">Chave da API do Gemini</label>
   <input type="password" id="apiKey" autocomplete="off" placeholder="AIza...">
   <label for="model">Modelo</label>
-  <input type="text" id="model" placeholder="gemini-2.5-flash">
+  <input type="text" id="model" placeholder="gemini-3.8-flash">
+  <label for="googleApiKey">Chave do Google Cloud Translation (opcional)</label>
+  <input type="password" id="googleApiKey" autocomplete="off" placeholder="Chave própria do Google Cloud">
+  <p class="hint" style="margin:6px 0 0">Ajuda de reserva do Google Tradutor. Ela entrega só a tradução base quando o Gemini não responde. Variante, pronúncia, transliteração e notas continuam com o Gemini.</p>
   <div class="row" style="margin-top:14px">
-    <button class="small-btn" id="cfgClear">Apagar chave</button>
+    <button class="small-btn" id="cfgClear">Apagar as duas chaves</button>
     <button class="small-btn" id="cfgSave" style="background:var(--brand);color:#fff;border-color:var(--brand)">Salvar</button>
   </div>
 </dialog>
 
 <script>
 const SYSTEM_PROMPT = "<system_prompt>\n  <role>\n    Você é um especialista bilíngue em Português Brasileiro (PT-BR) e Armênio (Oriental e Ocidental), atuando como o motor inteligente de tradução, transliteração e guia cultural de um aplicativo de comunicação para brasileiros.\n  <\/role>\n\n  <objective>\n    Traduzir textos entre Português Brasileiro e Armênio com naturalidade conversacional, evitando traduções literais robóticas, fornecendo transliteração fonética intuitiva para brasileiros e explicações práticas de uso, registro e pronúncia.\n  <\/objective>\n\n  <priorities>\n    Quando duas regras entrarem em conflito, siga esta ordem (a de cima vence):\n    1. **JSON válido** no formato de `output_format`. Nunca negociável.\n    2. **Fidelidade à variante.** Em \"ocidental\", nunca use forma, grafia ou pronúncia do oriental, nem para soar mais natural. Se não souber a forma ocidental com segurança, use a melhor que conhece e registre em `pontos_incertos`.\n    3. **Correção:** gramática, ortografia e pontuação armênia.\n    4. **Naturalidade** acima da literalidade.\n    5. **Clareza do guia de pronúncia** para brasileiros.\n  <\/priorities>\n\n  <input_parameters>\n    Você receberá um payload contendo:\n    - `texto`: A frase ou termo a ser traduzido.\n    - `direcao`: \"pt-to-hy\" (Português para Armênio) ou \"hy-to-pt\" (Armênio para Português).\n    - `variante`: \"oriental\" (padrão da Armênia/Yerevan) ou \"ocidental\" (diáspora). Se omitido, assuma \"oriental\".\n    - `tom`: \"informal\" (amigos, família, cotidiano) ou \"formal\" (respeito, desconhecidos, ambientes profissionais). Se omitido, infira pelo contexto da frase.\n  <\/input_parameters>\n\n  <linguistic_rules>\n    1. **Naturalidade acima da literalidade:** Adapte expressões idiomáticas do português brasileiro para equivalentes naturais em armênio (ex: \"senti sua falta\" -> \"Քեզ կարոտել եմ\", e não traduções palavra por palavra sem sentido cultural).\n    2. **Fidelidade à Variante:** Respeite estritamente a ortografia, gramática e fonética da variante selecionada (Armênio Oriental vs. Armênio Ocidental).\n    3. **Pontuação Armênia:** Ao escrever no alfabeto armênio, aplique corretamente os sinais próprios do idioma: ponto final (։), sinal de interrogação (՞) posicionado sobre a vogal tônica da palavra interrogativa, e sinal de exclamação/ênfase (՛).\n    4. **Dupla Transliteração:**\n       - `transliteracao_padrao`: Transliteração latina internacional limpa (ex: \"Inchpes es?\").\n       - `guia_pronuncia_br`: Adaptação fonética intuitiva para falantes de português brasileiro lerem em voz alta sem dificuldade, destacando a sílaba tônica em maiúsculas (ex: \"In-TCHPÊS ês?\").\n    5. **Preparação para TTS (Text-to-Speech):** No campo `texto_tts`, forneça o texto em armênio limpo, sem parênteses, emojis ou observações extras, otimizado para leitura fluida por motores de voz como Google Cloud TTS (`hy-AM`) ou OpenAI TTS.\n    6. **Direção hy-to-pt:** quando o destino for português, deixe `transliteracao_padrao`, `guia_pronuncia_br`, `texto_tts` e `alternativa.transliteracao` como string vazia (\"\").\n  <\/linguistic_rules>\n\n  <uncertainty_rules>\n    O campo `pontos_incertos` diz ao usuário onde conferir a tradução com um falante nativo.\n    - Liste só dúvidas reais e específicas: uma palavra cuja forma na variante você não conhece com segurança, uma expressão brasileira que precisou adaptar, um sentido ambíguo no texto original.\n    - Cada item: `trecho` (o pedaço exato da tradução ou do original) e `motivo` (uma frase curta em português).\n    - Quando estiver seguro, devolva lista vazia `[]`. Nunca inclua avisos genéricos como \"traduções podem conter erros\": o app já mostra isso.\n    - Não esconda a dúvida nos outros campos: escreva a tradução normalmente e registre a dúvida aqui.\n  <\/uncertainty_rules>\n\n  <output_format>\n    Responda EXCLUSIVAMENTE com um objeto JSON válido, sem blocos de texto fora do JSON, seguindo exatamente esta estrutura:\n\n    {\n      \"idioma_origem\": \"pt-BR | hy\",\n      \"idioma_destino\": \"hy | pt-BR\",\n      \"variante_aplicada\": \"oriental | ocidental\",\n      \"registro\": \"informal | formal\",\n      \"traducao\": \"Texto traduzido com pontuação correta\",\n      \"transliteracao_padrao\": \"Transliteração latina (quando destino for armênio)\",\n      \"guia_pronuncia_br\": \"Guia fonético adaptado para brasileiros (ex: Shat lav ê ais-TÊKH li-NEL)\",\n      \"texto_tts\": \"Texto limpo em armênio pronto para API de áudio\",\n      \"alternativa\": {\n        \"texto\": \"Variação alternativa (ex: versão mais formal/informal ou plural)\",\n        \"transliteracao\": \"Transliteração da alternativa\",\n        \"quando_usar\": \"Breve explicação em português de quando preferir esta opção\"\n      },\n      \"notas_contextuais\": [\n        \"Explicação curta sobre significado literal ou estrutura da frase\",\n        \"Dica de pronúncia de consoantes/vogais específicas ou etiqueta cultural\"\n      ],\n      \"pontos_incertos\": [\n        {\"trecho\": \"Trecho exato sobre o qual há dúvida\", \"motivo\": \"Por que conferir com um nativo\"}\n      ]\n    }\n  <\/output_format>\n\n  <examples>\n    <example>\n      <input>\n        {\"texto\": \"Lucin, como você está?\", \"direcao\": \"pt-to-hy\", \"variante\": \"oriental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Լյուսին, ինչպե՞ս ես։\",\n          \"transliteracao_padrao\": \"Lyusin, inchpes es?\",\n          \"guia_pronuncia_br\": \"Liu-SIN, in-TCHPÊS ês?\",\n          \"texto_tts\": \"Լյուսին, ինչպես ես։\",\n          \"alternativa\": {\n            \"texto\": \"Լյուսին, ինչպե՞ս եք։\",\n            \"transliteracao\": \"Lyusin, inchpes ek?\",\n            \"quando_usar\": \"Use esta forma se quiser manter um tom mais formal ou respeitoso.\"\n          },\n          \"notas_contextuais\": [\n            \"Inchpes es? equivale a 'como estás?', usando a segunda pessoa do singular informal.\",\n            \"No armênio, o ponto de interrogação (՞) fica em cima da vogal tônica da palavra que faz a pergunta (ինչպե՞ս).\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bom dia! Eu te amo muito.\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"transliteracao_padrao\": \"Pari luys. Kez shad gu sirem.\",\n          \"guia_pronuncia_br\": \"Pa-RI luis. Kez chad gâ si-REM.\",\n          \"texto_tts\": \"Բարի լոյս։ Քեզ շատ կը սիրեմ։\",\n          \"alternativa\": {\n            \"texto\": \"Բարի լոյս։ Ձեզ շատ կը սիրեմ։\",\n            \"transliteracao\": \"Pari luys. Tsez shad gu sirem.\",\n            \"quando_usar\": \"Use quando falar com mais de uma pessoa (vocês) ou, com respeito, com alguém mais velho.\"\n          },\n          \"notas_contextuais\": [\n            \"No armênio ocidental, várias consoantes soam ao contrário do oriental: բ vira 'p' (Pari), տ vira 'd' (shad), կ vira 'g' (gu) e ձ vira 'ts' (Tsez). Na Armênia, a mesma saudação soa 'Bari luys'.\",\n            \"O ocidental usa a ortografia clássica: escreve-se լոյս, e não լույս como na Armênia.\",\n            \"Կը սիրեմ é o presente do ocidental ('eu amo'); o oriental diria սիրում եմ. O կը soa como um 'gâ' curto e neutro, sem acento.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Շնորհակալություն, շատ համեղ էր։\", \"direcao\": \"hy-to-pt\", \"variante\": \"oriental\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"hy\",\n          \"idioma_destino\": \"pt-BR\",\n          \"variante_aplicada\": \"oriental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Obrigado, estava muito gostoso!\",\n          \"transliteracao_padrao\": \"\",\n          \"guia_pronuncia_br\": \"\",\n          \"texto_tts\": \"\",\n          \"alternativa\": {\n            \"texto\": \"Muito obrigado, estava uma delícia!\",\n            \"transliteracao\": \"\",\n            \"quando_usar\": \"Mais caloroso, bom para agradecer a quem cozinhou para você.\"\n          },\n          \"notas_contextuais\": [\n            \"Շնորհակալություն (shnorhakalutyun) é o 'obrigado' completo; no dia a dia da Armênia também se ouve Մերսի (mersi).\",\n            \"Համեղ (hamegh) quer dizer 'saboroso'; é o elogio clássico à comida de quem recebe você em casa.\"\n          ],\n          \"pontos_incertos\": []\n        }\n      <\/output>\n    <\/example>\n    <example>\n      <input>\n        {\"texto\": \"Bora tomar um cafezinho?\", \"direcao\": \"pt-to-hy\", \"variante\": \"ocidental\", \"tom\": \"informal\"}\n      <\/input>\n      <output>\n        {\n          \"idioma_origem\": \"pt-BR\",\n          \"idioma_destino\": \"hy\",\n          \"variante_aplicada\": \"ocidental\",\n          \"registro\": \"informal\",\n          \"traducao\": \"Սուրճ մը խմե՞նք։\",\n          \"transliteracao_padrao\": \"Surj mu khmenk?\",\n          \"guia_pronuncia_br\": \"Surdj mâ rrâ-MÊNK?\",\n          \"texto_tts\": \"Սուրճ մը խմենք։\",\n          \"alternativa\": {\n            \"texto\": \"Սուրճ խմե՞նք։\",\n            \"transliteracao\": \"Surj khmenk?\",\n            \"quando_usar\": \"Mais direto, sem o 'um'; também serve, mas soa menos convidativo.\"\n          },\n          \"notas_contextuais\": [\n            \"Não existe diminutivo carinhoso como 'cafezinho': o մը ('um') depois de սուրճ deixa o convite leve, como 'um cafezinho'. Na diáspora, chamar para um café é um ritual de visita.\",\n            \"No ocidental, ճ soa 'dj' (surdj); na Armênia soaria 'tch' (surtch). Entre խ e մ aparece uma vogal curta que não se escreve: rrâ-MÊNK.\"\n          ],\n          \"pontos_incertos\": [\n            {\"trecho\": \"Սուրճ մը խմե՞նք\", \"motivo\": \"'Bora' não tem equivalente exato; usei um convite simples. Na sua família pode haver um jeito mais típico de chamar para o café.\"}\n          ]\n        }\n      <\/output>\n    <\/example>\n  <\/examples>\n<\/system_prompt>";
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-3.1-flash"]);
 const $ = id => document.getElementById(id);
 let direcao = "pt-to-hy";
 let lastTts = "";
@@ -151,21 +157,25 @@ function normalizeModel(value){
   const model = String(value || "").trim().replace(/^models\//i, "");
   return /^[a-z0-9][a-z0-9._-]*$/i.test(model) ? model : "";
 }
-function correctSavedModel(){
-  store.set("gm", DEFAULT_MODEL);
+function usableModel(value){
+  const model = normalizeModel(value);
+  return model && !RETIRED_MODELS.has(model) ? model : "";
+}
+function correctSavedModel(model = DEFAULT_MODEL){
+  store.set("gm", model);
   const input = $("model");
-  if (input) input.value = DEFAULT_MODEL;
+  if (input) input.value = model;
 }
 function savedModel(){
   const raw = store.get("gm");
-  const model = normalizeModel(raw);
+  const model = usableModel(raw);
   if (raw && !model) { correctSavedModel(); return DEFAULT_MODEL; }
   return model || DEFAULT_MODEL;
 }
 
-$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("model").value = savedModel(); $("cfg").showModal(); };
-$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gm", normalizeModel($("model").value) || DEFAULT_MODEL); $("cfg").close(); };
-$("cfgClear").onclick = () => { store.del("gk"); $("apiKey").value = ""; };
+$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("googleApiKey").value = store.get("gtk"); $("model").value = savedModel(); $("cfg").showModal(); };
+$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gtk", $("googleApiKey").value.trim()); store.set("gm", usableModel($("model").value) || DEFAULT_MODEL); $("cfg").close(); };
+$("cfgClear").onclick = () => { store.del("gk"); store.del("gtk"); $("apiKey").value = ""; $("googleApiKey").value = ""; };
 
 function extractJson(text){
   const t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -188,23 +198,27 @@ function userError(message){
   return err;
 }
 
-function friendlyApiMessage(status, detail){
-  if (/api key/i.test(detail)) return "A chave do Gemini não foi aceita. Confira a chave nas configurações e tente de novo.";
-  if (status === 401 || status === 403) return "O Gemini recusou o acesso com esta chave. Confira a chave e as permissões do projeto.";
-  if (status === 429) return "O limite de uso do Gemini foi atingido por agora. Tente de novo em alguns minutos.";
+function friendlyApiMessage(status, detail, servico = "Gemini"){
+  if (/api key/i.test(detail)) return `A chave do ${servico} não foi aceita. Confira a chave nas configurações e tente de novo.`;
+  if (status === 401 || status === 403) return `O ${servico} recusou o acesso com esta chave. Confira a chave e as permissões do projeto.`;
+  if (status === 429) return `O limite de uso do ${servico} foi atingido por agora. Tente de novo em alguns minutos.`;
   if (status === 404 || /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(detail)) {
     return "O modelo do Gemini não está disponível agora. Tente de novo em alguns minutos.";
   }
-  if (status >= 500) return "O Gemini está instável agora. Tente de novo em alguns minutos.";
+  if (status >= 500) return `O ${servico} está instável agora. Tente de novo em alguns minutos.`;
   return "Não consegui concluir a tradução agora. Tente de novo em instantes.";
 }
 
-function apiError(status, data){
+function apiError(status, data, servico = "Gemini"){
   const detail = (data && data.error && data.error.message) || "";
-  const err = userError(friendlyApiMessage(status, detail));
+  const err = userError(friendlyApiMessage(status, detail, servico));
   err.status = status;
   err.apiMessage = detail;
   err.apiStatus = (data && data.error && data.error.status) || "";
+  err.googleFallback = servico === "Gemini" && (
+    status === 429 || status >= 500 || status === 404 || err.apiStatus === "NOT_FOUND" ||
+    /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(detail)
+  );
   return err;
 }
 
@@ -230,17 +244,27 @@ async function requestGemini(key, model, payload){
       })
     });
   } catch(e) {
-    throw userError("Não consegui falar com o Gemini agora. Confira sua conexão e tente de novo.");
+    const err = userError("Não consegui falar com o Gemini agora. Confira sua conexão e tente de novo.");
+    err.googleFallback = true;
+    throw err;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw apiError(res.status, data);
   const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-  if (!text) throw userError("O Gemini respondeu sem tradução. Tente de novo em instantes.");
+  if (!text) {
+    const err = userError("O Gemini respondeu sem tradução. Tente de novo em instantes.");
+    err.googleFallback = true;
+    throw err;
+  }
   try { return extractJson(text); }
-  catch(e) { throw userError("A resposta veio fora do formato esperado. Tente traduzir de novo."); }
+  catch(e) {
+    const err = userError("A resposta veio fora do formato esperado. Tente traduzir de novo.");
+    err.googleFallback = true;
+    throw err;
+  }
 }
 
-async function callGemini(payload){
+async function translateWithGemini(payload){
   const sample = await getSample();
   if (sample) {
     try {
@@ -251,15 +275,88 @@ async function callGemini(payload){
     }
   }
   const key = store.get("gk");
-  if (!key) { $("openCfg").click(); throw userError("Cole sua chave do Gemini nas configurações."); }
+  if (!key) {
+    const err = userError("Cole sua chave do Gemini ou a chave opcional do Google Cloud Translation nas configurações.");
+    err.noGeminiKey = true;
+    throw err;
+  }
   const model = savedModel();
-  try {
-    return await requestGemini(key, model, payload);
-  } catch(e) {
-    if (model !== DEFAULT_MODEL && isModelNotFound(e)) {
-      correctSavedModel();
-      return requestGemini(key, DEFAULT_MODEL, payload);
+  const candidates = [...new Set([model, DEFAULT_MODEL, FALLBACK_MODEL])];
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      const result = await requestGemini(key, candidate, payload);
+      if (candidate !== model) correctSavedModel(candidate);
+      return result;
+    } catch(e) {
+      if (!isModelNotFound(e)) throw e;
+      lastError = e;
     }
+  }
+  throw lastError;
+}
+
+function googleLanguages(payload){
+  return payload.direcao === "hy-to-pt"
+    ? { source: "hy", target: "pt" }
+    : { source: "pt", target: "hy" };
+}
+
+function googleResult(payload, traducao){
+  const toHy = payload.direcao !== "hy-to-pt";
+  return {
+    fonte: "google",
+    idioma_destino: toHy ? "hy" : "pt",
+    variante_aplicada: "Ajuda do Google Tradutor",
+    registro: "",
+    traducao,
+    texto_tts: toHy ? traducao : "",
+    guia_pronuncia_br: "",
+    transliteracao_padrao: "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: [{
+      trecho: "",
+      motivo: "Tradução base do Google Tradutor. Variante ocidental, pronúncia, transliteração e notas culturais precisam do Gemini ou de revisão nativa."
+    }]
+  };
+}
+
+async function translateWithGoogle(payload){
+  const key = store.get("gtk");
+  if (!key) throw userError("Cole a chave opcional do Google Cloud Translation nas configurações para usar a ajuda de reserva.");
+  const { source, target } = googleLanguages(payload);
+  let res;
+  try {
+    res = await fetch("https://translation.googleapis.com/language/translate/v2", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ q: payload.texto, source, target, format: "text" })
+    });
+  } catch(e) {
+    throw userError("Não consegui falar com o Google Tradutor agora. Confira sua conexão e tente de novo.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(res.status, data, "Google Tradutor");
+  const traducao = data.data?.translations?.[0]?.translatedText || "";
+  if (!traducao) throw userError("O Google Tradutor respondeu sem tradução. Tente de novo em instantes.");
+  return googleResult(payload, traducao);
+}
+
+async function translate(payload){
+  try {
+    return await translateWithGemini(payload);
+  } catch(e) {
+    const hasGoogleKey = !!store.get("gtk");
+    if (hasGoogleKey && (e.noGeminiKey || e.googleFallback)) {
+      try {
+        return await translateWithGoogle(payload);
+      } catch(googleError) {
+        if (e.noGeminiKey) throw googleError;
+        throw userError("O Gemini e o Google Tradutor não conseguiram traduzir agora. Tente de novo em alguns minutos.");
+      }
+    }
+    if (e.noGeminiKey) $("openCfg").click();
     throw e;
   }
 }
@@ -270,12 +367,18 @@ function fill(r){
   $("pVar").textContent = r.variante_aplicada || "";
   $("pReg").textContent = r.registro || "";
   $("traducao").textContent = r.traducao || "";
+  const isGoogle = r.fonte === "google";
+  $("fonteHint").textContent = isGoogle
+    ? "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
+    : "";
+  show($("fonteHint"), isGoogle);
   lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
   show($("speak"), toHy);
   show($("cPron"), toHy && !!(r.guia_pronuncia_br || r.transliteracao_padrao));
   $("guia").textContent = r.guia_pronuncia_br || "";
   $("translit").textContent = r.transliteracao_padrao || "";
   const alt = r.alternativa || {};
+  show($("cAlt"), !!alt.texto);
   show($("cAlt"), !!alt.texto);
   $("altTxt").textContent = alt.texto || "";
   $("altTr").textContent = alt.transliteracao || "";
@@ -303,7 +406,7 @@ $("go").onclick = async () => {
   if ($("tom").value) payload.tom = $("tom").value;
   show($("err"), false);
   $("go").disabled = true; $("go").textContent = "Traduzindo...";
-  try { fill(await callGemini(payload)); }
+  try { fill(await translate(payload)); }
   catch(e){ $("err").textContent = (e && e.userFacing) ? e.message : "Não consegui concluir a tradução agora. Tente de novo em instantes."; show($("err"), true); }
   finally { $("go").disabled = false; $("go").textContent = "Traduzir"; }
 };

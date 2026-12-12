@@ -35,7 +35,16 @@ Exemplo, em ocidental:
 
 1. Abra o `index.html` no navegador.
 2. Toque em ⚙️ e cole sua chave da API do Gemini (https://aistudio.google.com/apikey). A chave fica só no seu aparelho.
-3. Escolha a direção, a variante e o tom, digite a frase e toque em **Traduzir**.
+3. Se quiser uma ajuda de reserva, cole também sua chave própria do Google Cloud Translation. Ela é opcional, fica só no seu aparelho e é separada da chave do Gemini.
+4. Escolha a direção, a variante e o tom, digite a frase e toque em **Traduzir**.
+
+## Ajuda opcional do Google Tradutor
+
+O Gemini continua sendo o caminho principal e completo, com variante oriental ou ocidental, tom, guia de pronúncia para brasileiros, transliteração, alternativa, notas culturais e aviso de dúvida.
+
+A chave do Google Cloud Translation é uma ajuda opcional de reserva. Ela entra quando o Gemini falha por modelo, limite, instabilidade ou resposta inválida, e também quando não há chave do Gemini mas há chave do Google. Nesse caso o app mostra só a tradução base, marcada como ajuda do Google Tradutor, sem inventar variante ocidental, pronúncia, transliteração ou notas culturais.
+
+A API oficial do Google Cloud Translation tinha camada gratuita de 500 mil caracteres por mês conferida em 12/12/2026. Para usar a ajuda, cada pessoa precisa de chave própria do Google Cloud, com a API de tradução ativada no projeto dela. O app não usa rota gratuita não oficial.
 
 ## Conheça o IAN
 
