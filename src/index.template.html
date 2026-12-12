@@ -61,6 +61,8 @@
   .hidden{display:none}
   .warn{border-color:var(--brand2)}
   .warn li b{font-weight:600}
+  .local-list{margin:6px 0 0;padding-left:18px}
+  .local-list li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -92,6 +94,13 @@
     <div class="err hidden" id="err"></div>
   </div>
 
+  <div class="card hidden" id="localPreview" aria-live="polite">
+    <div class="label">Biblioteca de palavras</div>
+    <div id="localPreviewText"></div>
+    <ul class="local-list" id="localPreviewList"></ul>
+    <div class="hint hidden" id="localPreviewHint" style="margin-top:8px"></div>
+  </div>
+
   <div id="result" class="hidden">
     <div class="card">
       <div class="row">
@@ -100,7 +109,7 @@
         </div>
         <button class="small-btn" id="speak">🔊 Ouvir</button>
       </div>
-      <div class="label" style="margin-top:10px">Tradução</div>
+      <div class="label" style="margin-top:10px" id="traducaoLabel">Tradução</div>
       <div class="big armenian-text" id="traducao" lang="hy"></div>
       <div class="hint hidden" id="fonteHint" style="margin-top:8px"></div>
       <div class="hint hidden" id="ttsHint"></div>
@@ -280,6 +289,176 @@ function directReferenceResult(payload){
     alternativa: {},
     notas_contextuais: [],
     pontos_incertos: []
+  };
+}
+let LEXICAL_INDEX = null;
+let lexicalIndexPromise = null;
+function normalizeLexicalToken(value){
+  return normalizeText(String(value || "").replace(/[՚՛'’]/g, ""));
+}
+function buildLexicalIndex(data){
+  const index = { oriental: new Map(), ocidental: new Map(), pt: { oriental: new Map(), ocidental: new Map() }, apoio: { oriental: new Map(), ocidental: new Map() } };
+  for (const variante of ["oriental", "ocidental"]) {
+    const rows = Array.isArray(data && data[variante]) ? data[variante] : [];
+    rows.forEach((row, rowIndex) => {
+      const item = {
+        variante,
+        lema: row[0] || "",
+        formas: Array.isArray(row[1]) ? row[1] : [],
+        classe: row[2] || "",
+        significado_en: row[3] || "",
+        significado_pt: row[4] || "",
+        status: row[5] || "pendente",
+        fonte: row[6] || "",
+        ortografia: row[7] || "",
+        posicao: row[8] || rowIndex + 1,
+        contagem_estimada: row[9] || 0
+      };
+      for (const forma of item.formas) {
+        const token = normalizeLexicalToken(forma);
+        if (!token || token.includes(" ")) continue;
+        if (!index[variante].has(token)) index[variante].set(token, []);
+        index[variante].get(token).push(item);
+      }
+      for (const token of textTokens(item.significado_pt)) {
+        if (!index.pt[variante].has(token)) index.pt[variante].set(token, []);
+        index.pt[variante].get(token).push(item);
+      }
+      for (const token of textTokens(item.significado_en)) {
+        if (!index.apoio[variante].has(token)) index.apoio[variante].set(token, []);
+        index.apoio[variante].get(token).push(item);
+      }
+    });
+  }
+  return index;
+}
+function loadLexicalIndex(){
+  if (LEXICAL_INDEX) return Promise.resolve(LEXICAL_INDEX);
+  if (lexicalIndexPromise) return lexicalIndexPromise;
+  if (typeof fetch !== "function") return Promise.resolve(null);
+  lexicalIndexPromise = fetch("dados/palavras/indice.json", { cache: "force-cache" })
+    .then(response => response.ok ? response.json() : null)
+    .then(data => {
+      LEXICAL_INDEX = data ? buildLexicalIndex(data) : null;
+      return LEXICAL_INDEX;
+    })
+    .catch(() => null)
+    .finally(() => { lexicalIndexPromise = null; });
+  return lexicalIndexPromise;
+}
+function searchLexical(payload, limit = 6){
+  if (!LEXICAL_INDEX) return [];
+  const variante = payload.variante === "ocidental" ? "ocidental" : "oriental";
+  const tokens = [...new Set(textTokens(payload.texto).map(normalizeLexicalToken).filter(Boolean))];
+  const found = new Map();
+  const addCandidates = (candidates, token, buscaPor, prioridade) => {
+    for (const item of candidates || []) {
+      const key = variante + "|" + item.posicao + "|" + item.lema + "|" + item.classe;
+      const score = prioridade * 100000 + (10000 - item.posicao);
+      const current = found.get(key);
+      if (!current || score > current.score) {
+        found.set(key, { item, formaEncontrada: token, buscaPor, score });
+      }
+    }
+  };
+  for (const token of tokens) {
+    if (payload.direcao === "hy-to-pt") {
+      addCandidates(LEXICAL_INDEX[variante].get(token), token, "forma", 3);
+    } else {
+      const emPortugues = LEXICAL_INDEX.pt[variante].get(token) || [];
+      if (emPortugues.length) {
+        addCandidates(emPortugues, token, "significado_pt", 3);
+      } else {
+        addCandidates(LEXICAL_INDEX.apoio[variante].get(token), token, "significado_en_apoio", 1);
+      }
+    }
+  }
+  return [...found.values()]
+    .sort((a, b) => b.score - a.score || a.item.posicao - b.item.posicao)
+    .slice(0, limit);
+}
+function lexicalContextFromHits(hits){
+  return hits.map(({ item, formaEncontrada, buscaPor }) => ({
+    variante: item.variante,
+    ortografia: item.ortografia,
+    lema: item.lema,
+    forma_encontrada: formaEncontrada,
+    busca_por: buscaPor || "",
+    classe: item.classe,
+    significado_en: item.significado_en,
+    significado_pt: item.significado_pt,
+    status: item.status,
+    fonte: item.fonte,
+    posicao_frequencia: item.posicao
+  }));
+}
+function lexicalContext(payload){
+  return lexicalContextFromHits(searchLexical(payload, 6));
+}
+function directLexicalResult(payload, hits = null){
+  const tokens = textTokens(payload.texto);
+  if (tokens.length !== 1) return null;
+  const best = (hits || searchLexical(payload, 1))[0];
+  if (!best || best.item.status !== "revisada" || !best.item.significado_pt) return null;
+  if (payload.direcao !== "hy-to-pt" && best.buscaPor !== "significado_pt") return null;
+  const toHy = payload.direcao !== "hy-to-pt";
+  return {
+    fonte: "biblioteca-palavras",
+    idioma_destino: toHy ? "hy" : "pt",
+    variante_aplicada: payload.variante === "ocidental" ? "Ocidental" : "Oriental",
+    registro: "",
+    traducao: toHy ? best.item.lema : best.item.significado_pt,
+    texto_tts: toHy ? best.item.lema : "",
+    guia_pronuncia_br: "",
+    transliteracao_padrao: "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: []
+  };
+}
+function localPreviewFromHits(payload, hits, tempoLocalMs){
+  if (!hits.length) return null;
+  const palavraIsolada = textTokens(payload.texto).length === 1;
+  return {
+    fonte: "biblioteca-palavras",
+    tempoLocalMs: Math.max(0, Math.round(tempoLocalMs || 0)),
+    palavraIsolada,
+    itens: hits.map(({ item, formaEncontrada, buscaPor }) => ({
+      lema: item.lema,
+      formaEncontrada,
+      buscaPor: buscaPor || "",
+      variante: item.variante,
+      classe: item.classe,
+      significado_en: item.significado_en,
+      significado_pt: item.significado_pt,
+      status: item.status
+    })),
+    aviso: palavraIsolada
+      ? "Acerto local imediato. Significado em português ainda pendente de revisão, então a tradução completa segue para o Gemini quando houver rede."
+      : "Acertos locais encontrados antes de qualquer chamada externa. Eles seguem como contexto curto para o Gemini."
+  };
+}
+function offlineLocalResult(payload, preview){
+  if (!preview) return null;
+  const primeiro = preview.itens[0] || {};
+  return {
+    fonte: "biblioteca-palavras",
+    tituloTraducao: "Palavra encontrada",
+    idioma_destino: "hy",
+    variante_aplicada: payload.variante === "ocidental" ? "Ocidental" : "Oriental",
+    registro: "",
+    traducao: primeiro.lema || payload.texto,
+    texto_tts: primeiro.lema || "",
+    guia_pronuncia_br: "",
+    transliteracao_padrao: "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: [{
+      trecho: primeiro.lema || payload.texto,
+      motivo: "Sem rede, ficou só o acerto da biblioteca local. A tradução completa em português precisa de rede ou de revisão humana."
+    }],
+    tempoLocalMs: preview.tempoLocalMs,
+    localPreview: preview
   };
 }
 function cacheKeyFor(payload){
@@ -489,7 +668,7 @@ async function translateWithGemini(payload){
     try {
       const result = await requestGemini(key, candidate, payload);
       if (candidate !== model) correctSavedModel(candidate);
-      return { ...result, fonte: "gemini", referenciasUsadas: Array.isArray(payload.referencias) ? payload.referencias.length : 0 };
+      return { ...result, fonte: "gemini", referenciasUsadas: Array.isArray(payload.referencias) ? payload.referencias.length : 0, lexicalUsadas: Array.isArray(payload.referenciasLexicais) ? payload.referenciasLexicais.length : 0 };
     } catch(e) {
       if (!isModelNotFound(e)) throw e;
       lastError = e;
@@ -545,30 +724,53 @@ async function translateWithGoogle(payload){
   return googleResult(payload, traducao);
 }
 
-async function translate(payload){
-  const direct = directReferenceResult(payload);
-  if (direct) return direct;
+function localNow(){
+  return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+}
+async function translate(payload, onLocalPreview){
+  const inicioLocal = localNow();
   const cached = getCachedResult(payload);
-  if (cached) return cached;
-  const enriched = { ...payload, referencias: referenceContext(payload) };
+  if (cached) return { ...cached, tempoLocalMs: Math.max(0, Math.round(localNow() - inicioLocal)) };
+  const direct = directReferenceResult(payload);
+  if (direct) return { ...direct, tempoLocalMs: Math.max(0, Math.round(localNow() - inicioLocal)) };
+  await Promise.race([
+    loadLexicalIndex(),
+    new Promise(resolve => setTimeout(resolve, 400))
+  ]);
+  const hits = searchLexical(payload, 6);
+  const tempoLocalMs = Math.max(0, Math.round(localNow() - inicioLocal));
+  const directWord = directLexicalResult(payload, hits);
+  if (directWord) return { ...directWord, tempoLocalMs };
+  const preview = localPreviewFromHits(payload, hits, tempoLocalMs);
+  if (preview && typeof onLocalPreview === "function") onLocalPreview(preview);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const offline = offlineLocalResult(payload, preview);
+    if (offline) return offline;
+    throw userError("Sem conexão e sem acerto na biblioteca local. Cache, frase revisada e palavra conhecida continuam respondendo sem rede.");
+  }
+  const enriched = {
+    ...payload,
+    referencias: referenceContext(payload),
+    referenciasLexicais: lexicalContextFromHits(hits)
+  };
   try {
     const result = await translateWithGemini(enriched);
     saveCachedResult(payload, result);
-    return result;
+    return { ...result, tempoLocalMs, localPreview: preview };
   } catch(e) {
     const hasGoogleKey = !!store.get("gtk");
     if (hasGoogleKey && (e.noGeminiKey || e.googleFallback)) {
       try {
         const result = await translateWithGoogle(payload);
         saveCachedResult(payload, result);
-        return result;
+        return { ...result, tempoLocalMs, localPreview: preview };
       } catch(googleError) {
         if (e.noGeminiKey) throw googleError;
         throw userError("O Gemini e o Google Tradutor não conseguiram traduzir agora. Tente de novo em alguns minutos.");
       }
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      throw userError("Sem conexão para frase nova. Frases revisadas e traduções repetidas do cache local continuam respondendo sem rede.");
+      throw userError("Sem conexão para completar a tradução. Cache, frase revisada e acerto da biblioteca local continuam respondendo sem rede.");
     }
     if (e.noGeminiKey) $("openCfg").click();
     throw e;
@@ -578,6 +780,7 @@ async function translate(payload){
 function show(el, on){ el.classList.toggle("hidden", !on); }
 function fill(r){
   const toHy = r.idioma_destino === "hy";
+  $("traducaoLabel").textContent = r.tituloTraducao || "Tradução";
   $("pVar").textContent = r.variante_aplicada || "";
   $("pReg").textContent = r.registro || "";
   $("traducao").textContent = r.traducao || "";
@@ -585,11 +788,14 @@ function fill(r){
   $("traducao").classList.toggle("armenian-text", toHy);
   const sourceLabels = {
     "frase-revisada": "Frase revisada por falante nativo. Resposta imediata, sem chamada de API.",
+    "palavra-revisada": "Biblioteca de palavras. Resposta imediata, sem chamada de API.",
+    "biblioteca-palavras": "Biblioteca de palavras. Acerto local imediato, sem chamada de API.",
     "cache": "Cache local deste aparelho. Resposta imediata, sem chamada de API.",
-    "gemini": r.referenciasUsadas ? "Resultado do Gemini com referências próximas da base local." : "Resultado do Gemini.",
+    "gemini": (r.referenciasUsadas || r.lexicalUsadas) ? "Resultado do Gemini com referências da base local de frases e palavras frequentes." : "Resultado do Gemini.",
     "google": "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
   };
-  $("fonteHint").textContent = sourceLabels[r.fonte] || "";
+  const tempoLocal = Number.isFinite(r.tempoLocalMs) ? " Consulta local em " + r.tempoLocalMs + " ms." : "";
+  $("fonteHint").textContent = (sourceLabels[r.fonte] || "") + tempoLocal;
   show($("fonteHint"), !!sourceLabels[r.fonte]);
   lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
   show($("speak"), toHy);
@@ -620,14 +826,40 @@ function fill(r){
   show($("result"), true);
 }
 
+function showLocalPreview(preview){
+  const card = $("localPreview");
+  if (!preview || !preview.itens || !preview.itens.length) { show(card, false); return; }
+  const variante = preview.itens[0].variante === "ocidental" ? "ocidental" : "oriental";
+  $("localPreviewText").textContent = "Acerto local na variante " + variante + " em " + preview.tempoLocalMs + " ms, antes de Gemini ou Google.";
+  $("localPreviewList").replaceChildren(...preview.itens.map(item => {
+    const li = document.createElement("li");
+    const palavra = document.createElement("b");
+    palavra.className = "armenian-text";
+    palavra.lang = "hy";
+    palavra.textContent = item.lema;
+    const partes = [];
+    if (item.formaEncontrada && item.formaEncontrada !== item.lema) partes.push("forma encontrada: " + item.formaEncontrada);
+    if (item.classe) partes.push(item.classe);
+    if (item.significado_pt && item.status === "revisada") partes.push("português revisado: " + item.significado_pt);
+    else if (item.significado_en) partes.push("apoio em inglês, pendente de revisão em português: " + item.significado_en);
+    else partes.push("significado pendente de revisão");
+    li.append(palavra, document.createTextNode(partes.length ? " · " + partes.join(" · ") : ""));
+    return li;
+  }));
+  $("localPreviewHint").textContent = preview.aviso || "";
+  show($("localPreviewHint"), !!preview.aviso);
+  show(card, true);
+}
+
 $("go").onclick = async () => {
   const texto = $("texto").value.trim();
   if (!texto) return;
   const payload = { texto, direcao, variante: $("variante").value };
   if ($("tom").value) payload.tom = $("tom").value;
   show($("err"), false);
+  showLocalPreview(null);
   $("go").disabled = true; $("go").setAttribute("aria-busy", "true"); $("go").textContent = "Traduzindo...";
-  try { fill(await translate(payload)); }
+  try { fill(await translate(payload, showLocalPreview)); }
   catch(e){ $("err").textContent = (e && e.userFacing) ? e.message : "Não consegui concluir a tradução agora. Tente de novo em instantes."; show($("err"), true); }
   finally { $("go").disabled = false; $("go").setAttribute("aria-busy", "false"); $("go").textContent = "Traduzir"; }
 };
@@ -644,6 +876,8 @@ $("speak").onclick = () => {
 };
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 getSample().then(s => { if (s) { show($("modeHint"), true); $("openCfg").classList.add("hidden"); } });
+if ("requestIdleCallback" in window) requestIdleCallback(() => loadLexicalIndex(), { timeout: 3000 });
+else setTimeout(() => loadLexicalIndex(), 800);
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
 }
