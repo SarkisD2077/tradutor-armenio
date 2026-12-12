@@ -71,8 +71,10 @@ Este projeto é mantido por um criador da diáspora armênia no Brasil. O arquiv
 | `index.html` | App pronto (gerado pelo `build.py`) |
 | `src/index.template.html` | Interface e lógica |
 | `prompts/system_prompt.xml` | Prompt de sistema, o "motor" do tradutor |
-| `build.py` | Junta o prompt e o template no `index.html` |
+| `build.py` | Junta prompt, template e índice local de frases no `index.html` |
 | `dados/frases/` | Frases de referência por variante |
+| `assets/fonts/` | Fonte armênia local, licença OFL e atribuição |
+| `sw.js`, `manifest.webmanifest` | Preparação offline do app, da fonte e do índice embutido |
 | `validar_dados.py`, `tests/` | Conferência do formato das frases |
 | `docs/` | Roteiro, IAN e decisões de design |
 
@@ -82,8 +84,16 @@ Código aberto sob a licença MIT. Você pode usar, copiar, modificar e distribu
 
 As skills guardadas em `.claude/skills/` vieram de outra coleção e mantêm a licença e a atribuição próprias naquela pasta.
 
-## Fonte armênia e velocidade
+## Fonte armênia local, busca rápida e caminho offline
 
-A interface usa Noto Sans Armenian pelo Google Fonts, com pesos 400, 500, 600 e 700. A fonte é distribuída sob a licença OFL e nenhum arquivo de fonte fica guardado neste repositório. Os textos em armênio recebem destaque tipográfico e marcação de idioma `hy`.
+A interface usa Noto Sans Armenian instalada no projeto, em `assets/fonts/NotoSansArmenian.ttf`, com licença OFL e atribuição na mesma pasta. A fonte é referência local do app e carrega sem depender do Google Fonts. Os textos em armênio recebem destaque tipográfico e marcação de idioma `hy`.
+
+A busca local usa as frases de `dados/frases/` embutidas no app durante a construção. A recuperação é determinística, sem embeddings em nuvem e sem custo, com normalização de texto, tokens e pontuação no estilo BM25. Só frase com status revisada responde direto sem API em acerto exato ou quase exato. Frase pendente nunca vira resposta direta como se fosse revisada. Para frase nova, até 3 referências próximas vão como contexto curto ao Gemini, com status de revisão marcado.
+
+Traduções já feitas ficam em cache local no aparelho, até 100 itens, com chave por direção, variante, tom e texto normalizado. Repetição responde na hora e funciona sem rede. Nas configurações dá para apagar o cache local e também apagar chaves e cache juntos.
+
+O caminho offline está preparado com manifesto e service worker versionado. Depois da primeira visita em endereço seguro, app, fonte local e índice embutido ficam guardados no aparelho. Sem rede, frase revisada e repetição em cache respondem. Tradução nova sem rede continua fora do escopo por enquanto e pede conexão para Gemini ou ajuda do Google.
+
+Privacidade: busca local e cache ficam no aparelho. Texto novo só sai do aparelho quando vai para a API oficial configurada pela pessoa, Gemini ou Google Cloud Translation. Chaves continuam salvas só no aparelho.
 
 Nos modelos Gemini 3, a tradução pede nível de raciocínio `low` para responder mais rápido em frases curtas. Se a API recusar esse campo, o app tenta uma vez sem ele antes de usar qualquer reserva. A temperatura segue em 0.3 para manter baixa variação na tradução e no JSON de saída.
