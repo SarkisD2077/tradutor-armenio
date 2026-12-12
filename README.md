@@ -45,15 +45,15 @@ O **IAN** é o agente de IA do projeto (o nome termina em *-ian*, como os sobren
 
 **Você não precisa saber programar.** Quem fala armênio, sobretudo o ocidental, é quem mais pode ajudar:
 
-- 📝 **Corrija uma tradução** que saiu errada ou estranha.
-- ✅ **Revise frases** da lista de referência ou sugira frases do dia a dia.
-- 📜 **Futuramente:** compartilhe fotos de documentos antigos (com autorização da família) para testes.
+- 📝 **[Corrija uma tradução](https://github.com/SarkisD2077/tradutor-armenio/issues/new?template=correcao-traducao.yml)** que saiu errada ou estranha.
+- ✅ **[Revise ou sugira uma frase](https://github.com/SarkisD2077/tradutor-armenio/issues/new?template=frase.yml)** da lista de referência ou do dia a dia.
+- 📜 **Futuramente:** ajude a testar a leitura de documentos antigos, sempre com autorização da família e sem publicar dados pessoais.
 
-Tudo isso é feito abrindo uma issue com um formulário em português. O passo a passo está no [guia de contribuição](CONTRIBUTING.md).
+Os formulários estão em português e foram feitos para quem não programa. O passo a passo está no [guia de contribuição](CONTRIBUTING.md). Nunca cole chave de API, senha, documento de família ou dado pessoal numa issue pública.
 
 ## Apoie o projeto
 
-Este projeto é mantido por um criador armênio-brasileiro. Se ele for útil para você ou para sua família, considere apoiar pelo [GitHub Sponsors](https://github.com/sponsors/SarkisD2077). O apoio paga os custos de IA e hospedagem e acelera o [roteiro](docs/roadmap.md).
+Este projeto é mantido por um criador da diáspora armênia no Brasil. O arquivo de financiamento já aponta para o perfil de SarkisD2077 no GitHub Sponsors. O botão de apoio aparece quando o cadastro for aprovado e o recurso for ligado nas configurações do repositório. O apoio pagará custos de IA e hospedagem e acelerará o [roteiro](docs/roadmap.md).
 
 ## Estrutura
 
@@ -69,4 +69,6 @@ Este projeto é mantido por um criador armênio-brasileiro. Se ele for útil par
 
 ## Licença
 
-Todos os direitos reservados. Veja [LICENSE](LICENSE).
+Código aberto sob a licença MIT. Você pode usar, copiar, modificar e distribuir o projeto, mantendo o aviso de direitos autorais e o texto da licença. Veja [LICENSE](LICENSE).
+
+As skills guardadas em `.claude/skills/` vieram de outra coleção e mantêm a licença e a atribuição próprias naquela pasta.
