@@ -84,6 +84,7 @@
       </div>
       <div class="label" style="margin-top:10px">Tradução</div>
       <div class="big" id="traducao"></div>
+      <div class="hint hidden" id="fonteHint" style="margin-top:8px"></div>
       <div class="hint hidden" id="ttsHint"></div>
     </div>
     <div class="card warn hidden" id="cIncertos">
@@ -114,20 +115,25 @@
 
 <dialog id="cfg">
   <h3 style="margin:0 0 4px">Configurações</h3>
-  <p class="hint" style="margin:0">A chave fica salva só neste aparelho (localStorage) e é enviada apenas ao Google.</p>
+  <p class="hint" style="margin:0">As chaves ficam salvas só neste aparelho (localStorage) e são enviadas apenas às APIs oficiais do Google configuradas por você.</p>
   <label for="apiKey">Chave da API do Gemini</label>
   <input type="password" id="apiKey" autocomplete="off" placeholder="AIza...">
   <label for="model">Modelo</label>
-  <input type="text" id="model" placeholder="gemini-2.5-flash">
+  <input type="text" id="model" placeholder="gemini-3.8-flash">
+  <label for="googleApiKey">Chave do Google Cloud Translation (opcional)</label>
+  <input type="password" id="googleApiKey" autocomplete="off" placeholder="Chave própria do Google Cloud">
+  <p class="hint" style="margin:6px 0 0">Ajuda de reserva do Google Tradutor. Ela entrega só a tradução base quando o Gemini não responde. Variante, pronúncia, transliteração e notas continuam com o Gemini.</p>
   <div class="row" style="margin-top:14px">
-    <button class="small-btn" id="cfgClear">Apagar chave</button>
+    <button class="small-btn" id="cfgClear">Apagar as duas chaves</button>
     <button class="small-btn" id="cfgSave" style="background:var(--brand);color:#fff;border-color:var(--brand)">Salvar</button>
   </div>
 </dialog>
 
 <script>
 const SYSTEM_PROMPT = __SYSTEM_PROMPT__;
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const RETIRED_MODELS = new Set(["gemini-2.5-flash", "gemini-3.1-flash"]);
 const $ = id => document.getElementById(id);
 let direcao = "pt-to-hy";
 let lastTts = "";
@@ -147,9 +153,29 @@ function renderDir(){
 $("swap").onclick = () => { direcao = direcao === "pt-to-hy" ? "hy-to-pt" : "pt-to-hy"; renderDir(); };
 renderDir();
 
-$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("model").value = store.get("gm") || DEFAULT_MODEL; $("cfg").showModal(); };
-$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gm", $("model").value.trim() || DEFAULT_MODEL); $("cfg").close(); };
-$("cfgClear").onclick = () => { store.del("gk"); $("apiKey").value = ""; };
+function normalizeModel(value){
+  const model = String(value || "").trim().replace(/^models\//i, "");
+  return /^[a-z0-9][a-z0-9._-]*$/i.test(model) ? model : "";
+}
+function usableModel(value){
+  const model = normalizeModel(value);
+  return model && !RETIRED_MODELS.has(model) ? model : "";
+}
+function correctSavedModel(model = DEFAULT_MODEL){
+  store.set("gm", model);
+  const input = $("model");
+  if (input) input.value = model;
+}
+function savedModel(){
+  const raw = store.get("gm");
+  const model = usableModel(raw);
+  if (raw && !model) { correctSavedModel(); return DEFAULT_MODEL; }
+  return model || DEFAULT_MODEL;
+}
+
+$("openCfg").onclick = () => { $("apiKey").value = store.get("gk"); $("googleApiKey").value = store.get("gtk"); $("model").value = savedModel(); $("cfg").showModal(); };
+$("cfgSave").onclick = () => { store.set("gk", $("apiKey").value.trim()); store.set("gtk", $("googleApiKey").value.trim()); store.set("gm", usableModel($("model").value) || DEFAULT_MODEL); $("cfg").close(); };
+$("cfgClear").onclick = () => { store.del("gk"); store.del("gtk"); $("apiKey").value = ""; $("googleApiKey").value = ""; };
 
 function extractJson(text){
   const t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -166,29 +192,173 @@ async function getSample(){
   catch(e){ return null; }
 }
 
-async function callGemini(payload){
+function userError(message){
+  const err = new Error(message);
+  err.userFacing = true;
+  return err;
+}
+
+function friendlyApiMessage(status, detail, servico = "Gemini"){
+  if (/api key/i.test(detail)) return `A chave do ${servico} não foi aceita. Confira a chave nas configurações e tente de novo.`;
+  if (status === 401 || status === 403) return `O ${servico} recusou o acesso com esta chave. Confira a chave e as permissões do projeto.`;
+  if (status === 429) return `O limite de uso do ${servico} foi atingido por agora. Tente de novo em alguns minutos.`;
+  if (status === 404 || /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(detail)) {
+    return "O modelo do Gemini não está disponível agora. Tente de novo em alguns minutos.";
+  }
+  if (status >= 500) return `O ${servico} está instável agora. Tente de novo em alguns minutos.`;
+  return "Não consegui concluir a tradução agora. Tente de novo em instantes.";
+}
+
+function apiError(status, data, servico = "Gemini"){
+  const detail = (data && data.error && data.error.message) || "";
+  const err = userError(friendlyApiMessage(status, detail, servico));
+  err.status = status;
+  err.apiMessage = detail;
+  err.apiStatus = (data && data.error && data.error.status) || "";
+  err.googleFallback = servico === "Gemini" && (
+    status === 429 || status >= 500 || status === 404 || err.apiStatus === "NOT_FOUND" ||
+    /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(detail)
+  );
+  return err;
+}
+
+function isModelNotFound(err){
+  return !!err && (
+    err.status === 404 ||
+    err.apiStatus === "NOT_FOUND" ||
+    /model.*(not found|not supported)|not found.*model|is not supported for generateContent/i.test(err.apiMessage || "")
+  );
+}
+
+async function requestGemini(key, model, payload){
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+      })
+    });
+  } catch(e) {
+    const err = userError("Não consegui falar com o Gemini agora. Confira sua conexão e tente de novo.");
+    err.googleFallback = true;
+    throw err;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw apiError(res.status, data);
+  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+  if (!text) {
+    const err = userError("O Gemini respondeu sem tradução. Tente de novo em instantes.");
+    err.googleFallback = true;
+    throw err;
+  }
+  try { return extractJson(text); }
+  catch(e) {
+    const err = userError("A resposta veio fora do formato esperado. Tente traduzir de novo.");
+    err.googleFallback = true;
+    throw err;
+  }
+}
+
+async function translateWithGemini(payload){
   const sample = await getSample();
   if (sample) {
-    const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
-    return extractJson(out.text);
+    try {
+      const out = await sample(SYSTEM_PROMPT + "\n\nEntrada (payload JSON):\n" + JSON.stringify(payload) + "\n\nResponda somente com o objeto JSON.", { cache: false });
+      return extractJson(out.text);
+    } catch(e) {
+      throw userError("Não consegui concluir a tradução agora. Tente de novo em instantes.");
+    }
   }
   const key = store.get("gk");
-  if (!key) { $("openCfg").click(); throw new Error("Cole sua chave do Gemini nas configurações."); }
-  const model = store.get("gm") || DEFAULT_MODEL;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
-    })
-  });
+  if (!key) {
+    const err = userError("Cole sua chave do Gemini ou a chave opcional do Google Cloud Translation nas configurações.");
+    err.noGeminiKey = true;
+    throw err;
+  }
+  const model = savedModel();
+  const candidates = [...new Set([model, DEFAULT_MODEL, FALLBACK_MODEL])];
+  let lastError = null;
+  for (const candidate of candidates) {
+    try {
+      const result = await requestGemini(key, candidate, payload);
+      if (candidate !== model) correctSavedModel(candidate);
+      return result;
+    } catch(e) {
+      if (!isModelNotFound(e)) throw e;
+      lastError = e;
+    }
+  }
+  throw lastError;
+}
+
+function googleLanguages(payload){
+  return payload.direcao === "hy-to-pt"
+    ? { source: "hy", target: "pt" }
+    : { source: "pt", target: "hy" };
+}
+
+function googleResult(payload, traducao){
+  const toHy = payload.direcao !== "hy-to-pt";
+  return {
+    fonte: "google",
+    idioma_destino: toHy ? "hy" : "pt",
+    variante_aplicada: "Ajuda do Google Tradutor",
+    registro: "",
+    traducao,
+    texto_tts: toHy ? traducao : "",
+    guia_pronuncia_br: "",
+    transliteracao_padrao: "",
+    alternativa: {},
+    notas_contextuais: [],
+    pontos_incertos: [{
+      trecho: "",
+      motivo: "Tradução base do Google Tradutor. Variante ocidental, pronúncia, transliteração e notas culturais precisam do Gemini ou de revisão nativa."
+    }]
+  };
+}
+
+async function translateWithGoogle(payload){
+  const key = store.get("gtk");
+  if (!key) throw userError("Cole a chave opcional do Google Cloud Translation nas configurações para usar a ajuda de reserva.");
+  const { source, target } = googleLanguages(payload);
+  let res;
+  try {
+    res = await fetch("https://translation.googleapis.com/language/translate/v2", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ q: payload.texto, source, target, format: "text" })
+    });
+  } catch(e) {
+    throw userError("Não consegui falar com o Google Tradutor agora. Confira sua conexão e tente de novo.");
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data.error && data.error.message) || ("Erro " + res.status));
-  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-  return extractJson(text);
+  if (!res.ok) throw apiError(res.status, data, "Google Tradutor");
+  const traducao = data.data?.translations?.[0]?.translatedText || "";
+  if (!traducao) throw userError("O Google Tradutor respondeu sem tradução. Tente de novo em instantes.");
+  return googleResult(payload, traducao);
+}
+
+async function translate(payload){
+  try {
+    return await translateWithGemini(payload);
+  } catch(e) {
+    const hasGoogleKey = !!store.get("gtk");
+    if (hasGoogleKey && (e.noGeminiKey || e.googleFallback)) {
+      try {
+        return await translateWithGoogle(payload);
+      } catch(googleError) {
+        if (e.noGeminiKey) throw googleError;
+        throw userError("O Gemini e o Google Tradutor não conseguiram traduzir agora. Tente de novo em alguns minutos.");
+      }
+    }
+    if (e.noGeminiKey) $("openCfg").click();
+    throw e;
+  }
 }
 
 function show(el, on){ el.classList.toggle("hidden", !on); }
@@ -197,12 +367,18 @@ function fill(r){
   $("pVar").textContent = r.variante_aplicada || "";
   $("pReg").textContent = r.registro || "";
   $("traducao").textContent = r.traducao || "";
+  const isGoogle = r.fonte === "google";
+  $("fonteHint").textContent = isGoogle
+    ? "Ajuda do Google Tradutor: tradução base, sem variante ocidental, pronúncia, transliteração ou notas culturais. Para o resultado completo, use o Gemini ou peça revisão nativa."
+    : "";
+  show($("fonteHint"), isGoogle);
   lastTts = toHy ? (r.texto_tts || r.traducao || "") : "";
   show($("speak"), toHy);
   show($("cPron"), toHy && !!(r.guia_pronuncia_br || r.transliteracao_padrao));
   $("guia").textContent = r.guia_pronuncia_br || "";
   $("translit").textContent = r.transliteracao_padrao || "";
   const alt = r.alternativa || {};
+  show($("cAlt"), !!alt.texto);
   show($("cAlt"), !!alt.texto);
   $("altTxt").textContent = alt.texto || "";
   $("altTr").textContent = alt.transliteracao || "";
@@ -230,8 +406,8 @@ $("go").onclick = async () => {
   if ($("tom").value) payload.tom = $("tom").value;
   show($("err"), false);
   $("go").disabled = true; $("go").textContent = "Traduzindo...";
-  try { fill(await callGemini(payload)); }
-  catch(e){ $("err").textContent = e.message || String(e); show($("err"), true); }
+  try { fill(await translate(payload)); }
+  catch(e){ $("err").textContent = (e && e.userFacing) ? e.message : "Não consegui concluir a tradução agora. Tente de novo em instantes."; show($("err"), true); }
   finally { $("go").disabled = false; $("go").textContent = "Traduzir"; }
 };
 
