@@ -22,6 +22,7 @@
     - `direcao`: "pt-to-hy" (Português para Armênio) ou "hy-to-pt" (Armênio para Português).
     - `variante`: "oriental" (padrão da Armênia/Yerevan) ou "ocidental" (diáspora). Se omitido, assuma "oriental".
     - `tom`: "informal" (amigos, família, cotidiano) ou "formal" (respeito, desconhecidos, ambientes profissionais). Se omitido, infira pelo contexto da frase.
+    - `referencias`: lista opcional com até 3 frases próximas da base local, cada uma com variante, registro, status de revisão, português, armênio, transliteração e guia de pronúncia. Use como contexto de consistência. Frase com status "revisada" tem peso de referência de falante nativo. Frase com status "pendente" é só exemplo ainda não revisado e nunca deve ser copiada como verdade nem apresentada como revisada.
   </input_parameters>
 
   <linguistic_rules>
